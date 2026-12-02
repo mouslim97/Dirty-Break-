@@ -4,8 +4,11 @@ import { CrmView } from './components/CrmView.tsx';
 import { DishModal } from './components/DishModal.tsx';
 import { Footer } from './components/Footer.tsx';
 import { MainView, Navbar } from './components/Navbar.tsx';
+import { OfflineIndicator } from './components/OfflineIndicator.tsx';
+import { PWAInstallBanner } from './components/PWAInstallBanner.tsx';
 import { WebsiteView } from './components/WebsiteView.tsx';
 import { CampusId, Dish } from './data/menuData.ts';
+import { usePWAInstall } from './hooks/usePWAInstall.ts';
 import {
   activateBreakPass,
   cancelBreakPass,
@@ -30,6 +33,22 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('menu');
   const [selectedDish, setSelectedDish] = useState<Dish | null>(null);
   const [now, setNow] = useState<number>(() => Date.now());
+  const [isInstallBannerVisible, setIsInstallBannerVisible] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('db_pwa_banner_dismissed') !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const [showInstallGuideModal, setShowInstallGuideModal] = useState(false);
+
+  const {
+    isInstalled,
+    isDirectInstallAvailable,
+    isOnline,
+    platformDetails,
+    triggerInstall,
+  } = usePWAInstall();
 
   // Persist demo state locally
   useEffect(() => {
@@ -147,10 +166,27 @@ export default function App() {
     setNow(Date.now());
   };
 
+  const handleDismissInstallBanner = () => {
+    setIsInstallBannerVisible(false);
+    try {
+      sessionStorage.setItem('db_pwa_banner_dismissed', '1');
+    } catch {
+      // ignore storage failure in private modes
+    }
+  };
+
+  const handleRequestInstallFromFooter = async () => {
+    const result = await triggerInstall();
+    if (result === 'fallback_needed') {
+      setShowInstallGuideModal(true);
+    }
+  };
+
   const unreadNotifications = state.notifications.filter((n) => !n.read).length;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FFF3D6] text-[#221139]">
+      <OfflineIndicator isOnline={isOnline} />
       <Navbar
         currentView={currentView}
         unreadNotifications={unreadNotifications}
@@ -196,7 +232,25 @@ export default function App() {
         {currentView === 'crm' && <CrmView state={state} onResetDemo={handleResetDemo} />}
       </main>
 
-      <Footer onNavigate={handleNavigate} onResetDemo={handleResetDemo} />
+      <Footer
+        onNavigate={handleNavigate}
+        onResetDemo={handleResetDemo}
+        showInstallButton={!isInstalled}
+        hasFloatingBanner={!isInstalled && isInstallBannerVisible}
+        onRequestInstall={handleRequestInstallFromFooter}
+      />
+
+      <PWAInstallBanner
+        isInstalled={isInstalled}
+        isDirectInstallAvailable={isDirectInstallAvailable}
+        isBannerVisible={isInstallBannerVisible}
+        showGuideModal={showInstallGuideModal}
+        platformDetails={platformDetails}
+        onTriggerInstall={triggerInstall}
+        onDismissBanner={handleDismissInstallBanner}
+        onOpenGuideModal={() => setShowInstallGuideModal(true)}
+        onCloseGuideModal={() => setShowInstallGuideModal(false)}
+      />
 
       <DishModal
         dish={selectedDish}

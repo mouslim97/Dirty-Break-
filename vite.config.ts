@@ -4,11 +4,85 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+import {VitePWA} from 'vite-plugin-pwa';
+
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      VitePWA({
+        registerType: 'autoUpdate',
+        includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+        manifest: {
+          id: '/',
+          name: 'Dirty Break — Pasti Pronti nei Campus',
+          short_name: 'Dirty Break',
+          description:
+            'Your cravings deserve more. Prenota e ritira pasti pronti nei campus universitari di Milano.',
+          theme_color: '#30124D',
+          background_color: '#FFF3D6',
+          display: 'standalone',
+          orientation: 'portrait-primary',
+          scope: '/',
+          start_url: '/',
+          lang: 'it',
+          categories: ['food', 'lifestyle'],
+          icons: [
+            {
+              src: '/pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+          globIgnores: ['assets/aistudio/a_*', 'assets/aistudio/*.txt', 'og-preview.jpg'],
+          navigateFallback: 'index.html',
+          cleanupOutdatedCaches: true,
+          runtimeCaching: [
+            {
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'google-fonts-stylesheets',
+              },
+            },
+            {
+              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'google-fonts-webfonts',
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
+        },
+        devOptions: {
+          enabled: true,
+          type: 'module',
+        },
+      }),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -25,6 +99,26 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+        },
+      },
+      {
+        name: 'resolve-social-og-urls',
+        transformIndexHtml(html: string): string {
+          const rawUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+            ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+            : process.env.APP_URL ||
+              (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '');
+          const baseUrl = rawUrl.replace(/\/+$/, '');
+          if (!baseUrl) {
+            return html;
+          }
+          const ogImageUrl = `${baseUrl}/og-preview.jpg`;
+          return html
+            .replaceAll('content="/og-preview.jpg"', `content="${ogImageUrl}"`)
+            .replace(
+              '<meta property="og:type" content="website" />',
+              `<meta property="og:type" content="website" />\n    <meta property="og:url" content="${baseUrl}/" />\n    <link rel="canonical" href="${baseUrl}/" />`,
+            );
         },
       },
     ],

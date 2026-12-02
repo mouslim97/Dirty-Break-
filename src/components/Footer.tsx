@@ -1,14 +1,27 @@
-import { RotateCcw } from 'lucide-react';
+import { Download, RotateCcw } from 'lucide-react';
 import { MainView } from './Navbar.tsx';
 
 interface FooterProps {
   onNavigate: (view: MainView, anchor?: string) => void;
   onResetDemo: () => void;
+  showInstallButton?: boolean;
+  hasFloatingBanner?: boolean;
+  onRequestInstall?: () => void;
 }
 
-export function Footer({ onNavigate, onResetDemo }: FooterProps) {
+export function Footer({
+  onNavigate,
+  onResetDemo,
+  showInstallButton = false,
+  hasFloatingBanner = false,
+  onRequestInstall,
+}: FooterProps) {
   return (
-    <footer className="bg-[#221139] text-[#FFF3D6] border-t border-white/10 mt-12">
+    <footer
+      className={`bg-[#221139] text-[#FFF3D6] border-t border-white/10 mt-12 ${
+        hasFloatingBanner ? 'pb-44 sm:pb-10' : ''
+      }`}
+    >
       <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div className="space-y-1.5">
           <div className="font-display text-3xl tracking-wider text-[#FFF3D6]">
@@ -36,6 +49,16 @@ export function Footer({ onNavigate, onResetDemo }: FooterProps) {
           >
             Apri demo CRM
           </button>
+          {showInstallButton && onRequestInstall && (
+            <button
+              type="button"
+              onClick={onRequestInstall}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#8C52FF] text-[#FFF3D6] font-extrabold text-sm hover:brightness-110 transition-all cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Installa app</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onResetDemo}
