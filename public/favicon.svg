@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#FFF3D6" stroke="#221139" stroke-width="3"/>
+  <!-- Three violet burst sparks matching brand identity board -->
+  <path d="M46 11 L48 6 M51 14 L56 11 M52 19 L57 19" stroke="#8C52FF" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- Tilted DB monogram -->
+  <g transform="rotate(-6 32 32)">
+    <!-- Letter D -->
+    <path d="M12 19 H22.5 C28.5 19 32 23 32 30.5 C32 38 28.5 42 22.5 42 H12 Z M18.2 24.5 V36.5 H21.8 C24.6 36.5 25.8 34.5 25.8 30.5 C25.8 26.5 24.6 24.5 21.8 24.5 Z" fill="#221139"/>
+    <!-- Orange ticket badge behind B -->
+    <rect x="31" y="17.5" width="21" height="26.5" rx="4.5" fill="#FF751F"/>
+    <!-- Letter B -->
+    <path d="M35 20.5 H43.2 C47 20.5 49 22.3 49 25.2 C49 27.3 47.9 28.8 46.1 29.4 C48.3 30 49.6 31.7 49.6 34.2 C49.6 37.6 47.2 39.5 43.2 39.5 H35 Z M40.2 24.6 V27.8 H42.6 C43.8 27.8 44.5 27.1 44.5 26.2 C44.5 25.2 43.8 24.6 42.6 24.6 Z M40.2 31.6 V35.3 H43 C44.3 35.3 45.1 34.6 45.1 33.4 C45.1 32.3 44.3 31.6 43 31.6 Z" fill="#FFF3D6"/>
+    <!-- Signature lime underline swoosh -->
+    <path d="M14 48.5 Q32 45 49 47.5" fill="none" stroke="#C1FF72" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>
