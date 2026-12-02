@@ -140,16 +140,18 @@ export const CLASSIC_DISHES: Dish[] = [
 
 export const TREND_DISH: Dish = {
   id: 'trend-drop',
-  name: 'Trend del mese · Smoky Smash Drop',
-  desc: 'Edizione limitata mensile ispirata ai food trend di TikTok e Instagram. Ricetta finale da definire con la community.',
+  name: 'Korean BBQ Loaded Fries',
+  desc: 'Patatine croccanti cariche di manzo sfilacciato, salsa barbecue coreana lucida, cheddar fuso, cipollotto fresco e sesamo.',
   tags: ['halal'],
-  ingredients: 'Bun morbido, doppio strato di manzo speziato halal previsto, cheddar fuso, cipolla croccante e salsa segreta.',
-  allergens: 'Glutine, latte e senape; scheda nutrizionale definitiva da validare con il produttore.',
+  ingredients:
+    'Patate croccanti, manzo sfilacciato halal previsto, salsa Korean BBQ lucida, formaggio cheddar fuso, cipollotto fresco e semi di sesamo.',
+  allergens:
+    'Latte, soia e semi di sesamo; possibile presenza di glutine nella salsa e scheda nutrizionale da verificare con il produttore.',
   kcalIndicative: 690,
   prepSeconds: 170,
   price: 8.9,
   isTrend: true,
-  img: '/assets/dishes/img_3.jpg',
+  img: '/assets/aistudio/Dirty_Break_Loaded_BBQ_Fries_e141a02d.png',
 };
 
 export const ALL_DISHES: Dish[] = [...CLASSIC_DISHES, TREND_DISH];
