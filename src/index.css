@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --color-db-violet: #8C52FF;
+  --color-db-violet-deep: #30124D;
+  --color-db-violet-mid: #4C1C79;
+  --color-db-orange: #FF751F;
+  --color-db-orange-shadow: #C04A07;
+  --color-db-cream: #FFF3D6;
+  --color-db-surface: #FFFAF0;
+  --color-db-lime: #C1FF72;
+  --color-db-lime-shadow: #83AD4C;
+  --color-db-ink: #221139;
+  --color-db-muted: #5F4E70;
+  --color-db-line: #E4D8C1;
+
+  --font-display: "Bebas Neue", Impact, "Arial Narrow", sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-db-cream);
+    color: var(--color-db-ink);
+    font-family: var(--font-sans);
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-db-cream);
+    color: var(--color-db-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: 0.02em;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.db-wordmark {
+  transform: rotate(-3.5deg);
+}
+
+.db-qr-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 8px);
+  gap: 1px;
+}
+
+@keyframes dbFadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.db-animate-enter {
+  animation: dbFadeInUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.db-animate-enter-delay {
+  animation: dbFadeInUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
