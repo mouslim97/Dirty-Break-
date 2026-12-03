@@ -229,7 +229,18 @@ export default function App() {
           />
         )}
 
-        {currentView === 'crm' && <CrmView state={state} onResetDemo={handleResetDemo} />}
+        {currentView === 'crm' && (
+          <CrmView
+            state={state}
+            onUpdateCrm={(updater) =>
+              setState((prev) => ({
+                ...prev,
+                crm: updater(prev.crm),
+              }))
+            }
+            onResetDemo={handleResetDemo}
+          />
+        )}
       </main>
 
       <Footer

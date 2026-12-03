@@ -1,313 +1,365 @@
-import { Download, Filter, RotateCcw, Users, Zap, CheckCircle2, Clock } from 'lucide-react';
-import { useState } from 'react';
-import { CampusId, SEEDED_CRM_COHORT } from '../data/menuData.ts';
-import { DemoState, buildEventsCsv, deriveCrmMetrics, formatEuro } from '../lib/dirtyBreakLogic.ts';
+import {
+  Activity,
+  BarChart3,
+  Briefcase,
+  Download,
+  RotateCcw,
+  ShieldAlert,
+  Users,
+  Zap,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  CrmModuleState,
+  DealStage,
+  SupportTicket,
+  buildContactsCsv,
+  buildCrmSimEventsCsv,
+  computeCrmSummary,
+  formatItalianDate,
+  moveB2BDeal,
+  openSupportTicket,
+  resolveSupportTicket,
+  simulateContactAppActivated,
+  simulateContactBreakPassActivation,
+  simulateContactBreakPassCancel,
+  simulateContactContentViewed,
+  simulateContactMealReservation,
+  simulateContactOrderPaidAndCollected,
+  simulateContactPromoActivated,
+  simulateContactReservationExpired,
+  simulateOrderRefund,
+  simulatePrimaFilaSignup,
+} from '../lib/crmModel.ts';
+import { DemoState } from '../lib/dirtyBreakLogic.ts';
+import { CrmAutomationTab } from './crm/CrmAutomationTab.tsx';
+import { CrmContactsTab } from './crm/CrmContactsTab.tsx';
+import { CrmDashboardTab } from './crm/CrmDashboardTab.tsx';
+import { CrmDealsTicketsTab } from './crm/CrmDealsTicketsTab.tsx';
+import { CrmEventsTab } from './crm/CrmEventsTab.tsx';
+
+export type CrmSubTab = 'dashboard' | 'contacts' | 'events' | 'deals' | 'automation';
 
 interface CrmViewProps {
   state: DemoState;
+  onUpdateCrm: (updater: (prev: CrmModuleState) => CrmModuleState) => void;
   onResetDemo: () => void;
 }
 
-export function CrmView({ state, onResetDemo }: CrmViewProps) {
-  const [scope, setScope] = useState<'combined' | 'session'>('combined');
-  const [campusFilter, setCampusFilter] = useState<'all' | CampusId>('all');
+function downloadCsvFile(csv: string, filename: string) {
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
-  const metrics = deriveCrmMetrics(state);
-  const kpi = scope === 'combined' ? metrics.cohortCombined : metrics.session;
+export function CrmView({ state, onUpdateCrm, onResetDemo }: CrmViewProps) {
+  const [activeSubTab, setActiveSubTab] = useState<CrmSubTab>('dashboard');
+  const [selectedContactId, setSelectedContactId] = useState<string>(
+    () => state.crm.contacts[0]?.id ?? 'luca.ferraro@esempio.it',
+  );
+  const [confirmingReset, setConfirmingReset] = useState(false);
 
-  const sessionLeadRow = {
-    id: 'STUDENTE-001 (Tu)',
-    alias: 'Sessione Browser Locale',
-    campus: state.campus,
-    stage: state.pass
-      ? ('Abbonato' as const)
-      : state.purchases > 0
-      ? ('Cliente' as const)
-      : state.events.some((e) => e.event === 'piatto_visualizzato' || e.event === 'pasto_riservato')
-      ? ('Interesse' as const)
-      : state.lead
-      ? ('Contatto' as const)
-      : ('Scoperta' as const),
-    purchases: state.purchases,
-    hasPass: state.pass,
-    joinedAt: state.leadJoinedAt ?? new Date().toISOString(),
+  const crm = state.crm;
+  const summary = useMemo(() => computeCrmSummary(crm.contacts), [crm.contacts]);
+
+  const handleSelectContactForSimulation = (contactId: string) => {
+    setSelectedContactId(contactId);
+    setActiveSubTab('events');
   };
 
-  const allContacts =
-    scope === 'combined' ? [sessionLeadRow, ...SEEDED_CRM_COHORT] : [sessionLeadRow];
-
-  const filteredContacts =
-    campusFilter === 'all' ? allContacts : allContacts.filter((c) => c.campus === campusFilter);
-
-  const handleExportCsv = () => {
-    const csv = buildEventsCsv(state.events);
-    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'dirty-break-eventi-demo.csv';
-    link.click();
-    URL.revokeObjectURL(url);
+  const handleSimulateSignup = (input: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    ateneo: string;
+    tipoDiCorso: string;
+    canaleDiProvenienza: string;
+    utmSource: string;
+    utmMedium: string;
+    utmCampaign: string;
+    consentPromo: boolean;
+    consentService: boolean;
+  }) => {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const wasDeduplicated = crm.contacts.some(
+      (c) => c.id === normalizedEmail || c.email === normalizedEmail,
+    );
+    onUpdateCrm((prev) => simulatePrimaFilaSignup(prev, input).crm);
+    setSelectedContactId(normalizedEmail);
+    return { deduplicated: wasDeduplicated };
   };
+
+  const handleReserveMeal = (
+    contactId: string,
+    dish: { id: string; name: string; isTrend: boolean },
+  ): string | undefined => {
+    const precheck = simulateContactMealReservation(crm, contactId, dish, Date.now());
+    if (precheck.error) {
+      return precheck.error;
+    }
+    onUpdateCrm((prev) => simulateContactMealReservation(prev, contactId, dish, Date.now()).crm);
+    return undefined;
+  };
+
+  const handleMoveDeal = (dealId: string, stage: DealStage, note?: string) => {
+    onUpdateCrm((prev) => moveB2BDeal(prev, dealId, stage, note));
+  };
+
+  const handleOpenTicket = (input: {
+    subject: string;
+    description: string;
+    campus: string;
+    contactId: string;
+    category: SupportTicket['category'];
+  }) => {
+    onUpdateCrm((prev) => openSupportTicket(prev, input));
+  };
+
+  const handleResolveTicket = (ticketId: string, resolutionNote: string) => {
+    onUpdateCrm((prev) => resolveSupportTicket(prev, ticketId, resolutionNote));
+  };
+
+  const tabs: { id: CrmSubTab; label: string; icon: typeof BarChart3 }[] = [
+    { id: 'dashboard', label: 'Dashboard KPI', icon: BarChart3 },
+    { id: 'contacts', label: `Contatti (${summary.totalContacts})`, icon: Users },
+    { id: 'events', label: 'Eventi & Simulatore', icon: Activity },
+    { id: 'deals', label: 'Deals B2B & Ticket', icon: Briefcase },
+    { id: 'automation', label: 'Automation', icon: Zap },
+  ];
 
   return (
-    <section className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 py-10 space-y-7">
-      {/* Header & Controls */}
+    <section className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-8 sm:py-10 space-y-6">
+      {/* Permanent Disclaimer Banner */}
+      <div
+        role="status"
+        className="bg-[#221139] text-[#FFF3D6] border-2 border-[#8C52FF] rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+      >
+        <div className="flex items-center gap-2.5 text-xs sm:text-sm font-black tracking-wide">
+          <span className="inline-block w-2.5 h-2.5 rounded-full bg-[#C1FF72] shrink-0" />
+          <span>CRM DEMO — dati simulati, non collegato a HubSpot</span>
+        </div>
+        <div className="text-[11px] sm:text-xs text-[#FFF3D6]/85 font-semibold">
+          Snapshot CSV: <strong>31/03/2027</strong> · Data simulatore:{' '}
+          <strong className="text-[#C1FF72]">{formatItalianDate(crm.demoDate)}</strong> · Nessun invio reale
+        </div>
+      </div>
+
+      {/* Header & Top Action Controls */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="space-y-2">
-          <span className="inline-block bg-[#8C52FF] text-[#FFF3D6] text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded">
-            CRM &amp; Marketing Automation (Concept HubSpot)
+        <div className="space-y-1.5">
+          <span className="inline-block bg-[#FF751F] text-[#221139] text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded">
+            Dirty Break · CRM &amp; Lifecycle Workspace
           </span>
           <h2 className="font-display text-4xl sm:text-5xl text-[#221139] leading-none">
             DAL CONTATTO ALLA FEDELTÀ.
           </h2>
-          <p className="text-sm sm:text-base text-[#5F4E70] max-w-2xl">
-            Dashboard dimostrativa con KPI, customer journey, trigger di automazione ed esportazione CSV alimentata
-            dalle interazioni reali con il prototipo e da una coorte campus fittizia.
+          <p className="text-xs sm:text-sm text-[#5F4E70] max-w-2xl">
+            Stato locale sincronizzato (schema v{crm.schemaVersion}): 20 contatti CSV fittizi + interazioni reali dal
+            sito, dall&apos;app e dal simulatore eventi.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="inline-flex rounded-xl border border-[#E4D8C1] bg-[#FFFAF0] p-1">
-            <button
-              type="button"
-              onClick={() => setScope('combined')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                scope === 'combined' ? 'bg-[#221139] text-[#FFF3D6]' : 'text-[#5F4E70]'
-              }`}
-            >
-              Coorte + Sessione
-            </button>
-            <button
-              type="button"
-              onClick={() => setScope('session')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
-                scope === 'session' ? 'bg-[#221139] text-[#FFF3D6]' : 'text-[#5F4E70]'
-              }`}
-            >
-              Solo STUDENTE-001
-            </button>
-          </div>
-
           <button
             type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 border-2 border-[#221139] text-[#221139] font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl hover:bg-[#221139]/5 cursor-pointer"
+            onClick={() => downloadCsvFile(buildContactsCsv(crm.contacts), 'dirty-break-contatti-demo.csv')}
+            className="inline-flex items-center gap-1.5 border-2 border-[#221139] text-[#221139] font-extrabold text-xs px-3.5 py-2 rounded-xl hover:bg-[#221139]/5 cursor-pointer"
           >
-            <Download className="w-4 h-4" />
-            <span>Esporta CSV</span>
+            <Download className="w-3.5 h-3.5" />
+            <span>CSV Contatti</span>
           </button>
 
           <button
             type="button"
-            onClick={onResetDemo}
-            className="inline-flex items-center gap-1.5 bg-[#221139] text-[#FFF3D6] font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl cursor-pointer"
+            onClick={() => downloadCsvFile(buildCrmSimEventsCsv(crm.events), 'dirty-break-eventi-crm-demo.csv')}
+            className="inline-flex items-center gap-1.5 border-2 border-[#221139] text-[#221139] font-extrabold text-xs px-3.5 py-2 rounded-xl hover:bg-[#221139]/5 cursor-pointer"
           >
-            <RotateCcw className="w-4 h-4" />
+            <Download className="w-3.5 h-3.5" />
+            <span>CSV Eventi</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setConfirmingReset(true)}
+            className="inline-flex items-center gap-1.5 bg-[#221139] text-[#FFF3D6] font-extrabold text-xs px-3.5 py-2 rounded-xl cursor-pointer hover:bg-[#30124D]"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
             <span>Azzera demo</span>
           </button>
         </div>
       </div>
 
-      <div className="bg-[#F2E8FF] border border-[#D5B9FF] rounded-xl p-3.5 text-xs sm:text-sm text-[#221139]">
-        Nessuna integrazione HubSpot attiva, nessuna email o push reale inviata. Tutti i contatti e i volumi di coorte
-        sono dati fittizi a scopo didattico.
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
-        {[
-          { label: 'Iscrizioni Prima Fila', value: String(kpi.signups) },
-          { label: 'Prenotazioni 15m', value: String(kpi.reservations) },
-          { label: 'Acquisti / Ritiri', value: String(kpi.pickups) },
-          { label: 'Tasso Conversione', value: `${kpi.conversionRate}%` },
-          { label: 'Break Pass Attivi', value: String(kpi.passActivations) },
-          { label: 'Ricavo Simulato', value: formatEuro(kpi.simulatedRevenue) },
-        ].map((item) => (
-          <div key={item.label} className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-2xl p-4">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#5F4E70]">{item.label}</div>
-            <div className="font-display text-3xl sm:text-4xl text-[#221139] mt-1 tabular-nums">{item.value}</div>
+      {/* Inline Accessible Reset Confirmation (no window.confirm) */}
+      {confirmingReset && (
+        <div
+          role="alertdialog"
+          aria-label="Conferma ripristino stato demo"
+          className="bg-[#FFF3D6] border-2 border-[#FF751F] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 text-xs sm:text-sm text-[#221139]">
+            <ShieldAlert className="w-5 h-5 text-[#FF751F] shrink-0 mt-0.5" />
+            <div>
+              <div className="font-black">Confermi il ripristino dei dati demo iniziali?</div>
+              <div className="text-[#5F4E70]">
+                Verranno ripristinati i 20 contatti CSV, 5 Customer, 23 ordini, Deals e Ticket allo stato iniziale.
+              </div>
+            </div>
           </div>
-        ))}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmingReset(false)}
+              className="px-3.5 py-2 rounded-xl border border-[#221139]/30 text-xs font-extrabold text-[#221139] bg-white cursor-pointer"
+            >
+              Annulla
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onResetDemo();
+                setSelectedContactId('luca.ferraro@esempio.it');
+                setConfirmingReset(false);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-[#FF751F] text-[#221139] text-xs font-black cursor-pointer"
+            >
+              Conferma reset (20 / 5 / 23)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Live Quick Summary Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-xl px-3.5 py-2.5">
+          <div className="text-[10px] font-black uppercase tracking-wider text-[#5F4E70]">Contatti totali</div>
+          <div className="font-display text-3xl text-[#221139] tabular-nums" data-testid="crm-total-contacts">
+            {summary.totalContacts}
+          </div>
+          <div className="text-[10px] text-[#5F4E70]">Esclusi {summary.internalContacts} interni nei KPI</div>
+        </div>
+        <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-xl px-3.5 py-2.5">
+          <div className="text-[10px] font-black uppercase tracking-wider text-[#5F4E70]">Campus pilota</div>
+          <div className="font-display text-3xl text-[#221139] tabular-nums" data-testid="crm-pilot-campus">
+            {summary.pilotCampusCount}
+          </div>
+          <div className="text-[10px] text-[#5F4E70]">Polimi Leonardo + Bicocca</div>
+        </div>
+        <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-xl px-3.5 py-2.5">
+          <div className="text-[10px] font-black uppercase tracking-wider text-[#5F4E70]">Customer</div>
+          <div className="font-display text-3xl text-[#221139] tabular-nums" data-testid="crm-customer-count">
+            {summary.customerCount}
+          </div>
+          <div className="text-[10px] text-[#5F4E70]">SQL: {summary.lifecycleCounts['Sales Qualified Lead']} · MQL: {summary.lifecycleCounts['Marketing Qualified Lead']}</div>
+        </div>
+        <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-xl px-3.5 py-2.5">
+          <div className="text-[10px] font-black uppercase tracking-wider text-[#5F4E70]">Ordini validi</div>
+          <div className="font-display text-3xl text-[#221139] tabular-nums" data-testid="crm-valid-orders">
+            {summary.totalValidOrders}
+          </div>
+          <div className="text-[10px] text-[#5F4E70]">Rimborsi/annullati esclusi</div>
+        </div>
+        <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-xl px-3.5 py-2.5">
+          <div className="text-[10px] font-black uppercase tracking-wider text-[#5F4E70]">Segmenti FIT</div>
+          <div className="text-xs font-black text-[#221139] mt-1 tabular-nums">
+            {summary.segmentCounts.curious} Curious · {summary.segmentCounts.hungry} Hungry · {summary.segmentCounts.loyal} Loyal
+          </div>
+          <div className="text-[10px] text-[#5F4E70] mt-0.5">Lead esterni: {summary.lifecycleCounts.Lead}</div>
+        </div>
+        <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-xl px-3.5 py-2.5">
+          <div className="text-[10px] font-black uppercase tracking-wider text-[#5F4E70]">Break Pass attivi</div>
+          <div className="font-display text-3xl text-[#8C52FF] tabular-nums">{summary.activeBreakPasses}</div>
+          <div className="text-[10px] text-[#5F4E70]">59,90 €/mese · 10 Classic</div>
+        </div>
       </div>
 
-      {/* Customer Journey 5-Stage Pipeline */}
-      <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-lg font-black text-[#221139]">Customer Journey Pipeline</h3>
-          <span className="text-xs font-semibold text-[#5F4E70]">Evidenziato in verde = raggiunto da STUDENTE-001</span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {metrics.pipeline.map((stage) => (
-            <div
-              key={stage.step}
-              className={`rounded-xl p-3.5 border text-center transition-colors ${
-                stage.sessionReached
-                  ? 'bg-[#C1FF72] border-[#6F9C38] text-[#221139]'
-                  : 'bg-white border-[#E4D8C1] text-[#221139]'
+      {/* Sub-navigation Tabs */}
+      <nav aria-label="Sezioni CRM Demo" className="flex flex-wrap gap-2 border-b border-[#E4D8C1] pb-3">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeSubTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSubTab(tab.id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition-colors cursor-pointer ${
+                isActive
+                  ? 'bg-[#221139] text-[#FFF3D6]'
+                  : 'bg-[#FFFAF0] text-[#221139] border border-[#E4D8C1] hover:border-[#8C52FF]'
               }`}
             >
-              <div className="text-xs font-black uppercase tracking-wider">
-                {stage.step}. {stage.label}
-              </div>
-              <div className="font-display text-3xl mt-1 tabular-nums">
-                {scope === 'combined' ? stage.cohortCount : stage.sessionReached ? 1 : 0}
-              </div>
-              <div className="text-[11px] font-semibold mt-0.5">
-                {stage.sessionReached ? 'Raggiunto nella demo' : 'Non ancora raggiunto'}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+              <Icon className={`w-4 h-4 ${isActive ? 'text-[#C1FF72]' : 'text-[#8C52FF]'}`} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-      {/* Automations + Contacts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Automation Workflows */}
-        <div className="lg:col-span-6 bg-[#FFFAF0] border border-[#E4D8C1] rounded-2xl p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Zap className="w-5 h-5 text-[#FF751F]" />
-            <h3 className="text-lg font-black text-[#221139]">Automazioni e Trigger (Simulati)</h3>
-          </div>
-          <div className="space-y-3">
-            {metrics.automations.map((auto) => {
-              const active = auto.status === 'Attivata nella sessione';
-              return (
-                <div key={auto.id} className="bg-white border border-[#E4D8C1] rounded-xl p-4 space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-extrabold text-sm text-[#221139]">{auto.name}</span>
-                    <span
-                      className={`inline-flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded ${
-                        active ? 'bg-[#C1FF72] text-[#221139]' : 'bg-[#FFF3D6] text-[#5F4E70]'
-                      }`}
-                    >
-                      {active ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                      {auto.status}
-                    </span>
-                  </div>
-                  <div className="text-xs text-[#5F4E70]">
-                    <strong>Trigger:</strong> {auto.trigger}
-                  </div>
-                  <div className="text-xs text-[#5F4E70]">
-                    <strong>Azione:</strong> {auto.action}
-                  </div>
-                  {scope === 'combined' && (
-                    <div className="text-[11px] font-bold text-[#8C52FF] tabular-nums">
-                      Esecuzioni coorte demo: {auto.executions}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      {/* Active Tab Content */}
+      {activeSubTab === 'dashboard' && <CrmDashboardTab crm={crm} summary={summary} />}
 
-        {/* Contacts & Cohort Table */}
-        <div className="lg:col-span-6 bg-[#FFFAF0] border border-[#E4D8C1] rounded-2xl p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Users className="w-5 h-5 text-[#8C52FF]" />
-              <h3 className="text-lg font-black text-[#221139]">Contatti &amp; Lifecycle</h3>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <Filter className="w-3.5 h-3.5 text-[#5F4E70]" />
-              <select
-                aria-label="Filtra contatti per campus"
-                value={campusFilter}
-                onChange={(e) => setCampusFilter(e.target.value as 'all' | CampusId)}
-                className="text-xs font-bold bg-white border border-[#E4D8C1] rounded-lg px-2.5 py-1.5 text-[#221139]"
-              >
-                <option value="all">Tutti i campus</option>
-                <option value="Politecnico – Leonardo">Politecnico – Leonardo</option>
-                <option value="Milano-Bicocca">Milano-Bicocca</option>
-              </select>
-            </div>
-          </div>
+      {activeSubTab === 'contacts' && (
+        <CrmContactsTab
+          contacts={crm.contacts}
+          summary={summary}
+          onSelectForSimulation={handleSelectContactForSimulation}
+        />
+      )}
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs sm:text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-[#E4D8C1] text-[#5F4E70] text-[11px] uppercase tracking-wider">
-                  <th className="py-2 pr-3">ID Contatto</th>
-                  <th className="py-2 pr-3">Campus</th>
-                  <th className="py-2 pr-3">Stadio</th>
-                  <th className="py-2 text-right">Acquisti</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E4D8C1]/60">
-                {filteredContacts.map((c) => (
-                  <tr key={c.id} className="hover:bg-[#FFF3D6]/50">
-                    <td className="py-2.5 pr-3">
-                      <div className="font-bold text-[#221139]">{c.id}</div>
-                      <div className="text-[11px] text-[#5F4E70]">{c.alias}</div>
-                    </td>
-                    <td className="py-2.5 pr-3 text-xs text-[#221139]">{c.campus}</td>
-                    <td className="py-2.5 pr-3">
-                      <span
-                        className={`inline-block text-[11px] font-extrabold px-2 py-0.5 rounded ${
-                          c.stage === 'Abbonato'
-                            ? 'bg-[#C1FF72] text-[#221139]'
-                            : c.stage === 'Cliente'
-                            ? 'bg-[#FF751F]/25 text-[#221139]'
-                            : 'bg-[#F2E8FF] text-[#221139]'
-                        }`}
-                      >
-                        {c.stage}
-                      </span>
-                    </td>
-                    <td className="py-2.5 text-right font-bold text-[#221139] tabular-nums">{c.purchases}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+      {activeSubTab === 'events' && (
+        <CrmEventsTab
+          crm={crm}
+          selectedContactId={selectedContactId}
+          onSelectContactId={setSelectedContactId}
+          onChangeDemoDate={(iso) =>
+            onUpdateCrm((prev) => ({
+              ...prev,
+              demoDate: iso,
+            }))
+          }
+          onSimulateSignup={handleSimulateSignup}
+          onSimulateContentViewed={(contactId, label) =>
+            onUpdateCrm((prev) => simulateContactContentViewed(prev, contactId, label))
+          }
+          onSimulateAppActivated={(contactId) =>
+            onUpdateCrm((prev) => simulateContactAppActivated(prev, contactId))
+          }
+          onSimulatePromoActivated={(contactId) =>
+            onUpdateCrm((prev) => simulateContactPromoActivated(prev, contactId))
+          }
+          onSimulateReserve={handleReserveMeal}
+          onSimulateExpireReservation={(contactId) =>
+            onUpdateCrm((prev) => simulateContactReservationExpired(prev, contactId))
+          }
+          onSimulateOrderPaid={(contactId, dish) =>
+            onUpdateCrm((prev) => simulateContactOrderPaidAndCollected(prev, contactId, dish).crm)
+          }
+          onSimulateRefundOrder={(orderId) =>
+            onUpdateCrm((prev) => simulateOrderRefund(prev, orderId))
+          }
+          onSimulateActivatePass={(contactId) =>
+            onUpdateCrm((prev) => simulateContactBreakPassActivation(prev, contactId))
+          }
+          onSimulateCancelPass={(contactId) =>
+            onUpdateCrm((prev) => simulateContactBreakPassCancel(prev, contactId))
+          }
+        />
+      )}
 
-      {/* Live Event Stream */}
-      <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-2xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-lg font-black text-[#221139]">Registro degli eventi (Sessione live)</h3>
-            <p className="text-xs text-[#5F4E70]">
-              Eventi tracciati localmente mentre navighi tra Sito e App. Esportabili in CSV.
-            </p>
-          </div>
-          <span className="text-xs font-extrabold bg-[#FFF3D6] border border-[#E4D8C1] px-2.5 py-1 rounded-lg tabular-nums">
-            {state.events.length} eventi registrati
-          </span>
-        </div>
+      {activeSubTab === 'deals' && (
+        <CrmDealsTicketsTab
+          crm={crm}
+          onMoveDeal={handleMoveDeal}
+          onOpenTicket={handleOpenTicket}
+          onResolveTicket={handleResolveTicket}
+        />
+      )}
 
-        {state.events.length === 0 ? (
-          <div className="text-sm text-[#5F4E70] bg-white border border-dashed border-[#E4D8C1] rounded-xl p-5 text-center">
-            Nessun evento registrato in questa sessione. Prova a iscriverti a Prima Fila, visualizzare un piatto,
-            prenotare e ritirare un pasto o attivare Break Pass.
-          </div>
-        ) : (
-          <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-            {state.events
-              .slice()
-              .reverse()
-              .map((ev) => (
-                <div
-                  key={ev.id}
-                  className="bg-white border border-[#E4D8C1] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="text-xs font-semibold text-[#5F4E70] tabular-nums shrink-0 mt-0.5">
-                      {new Date(ev.time).toLocaleTimeString('it-IT')}
-                    </span>
-                    <div>
-                      <div className="text-sm font-extrabold text-[#221139]">{ev.event.replaceAll('_', ' ')}</div>
-                      <div className="text-xs text-[#5F4E70]">{ev.detail}</div>
-                    </div>
-                  </div>
-                  <span className="text-xs font-bold text-[#8C52FF] shrink-0">{ev.campus}</span>
-                </div>
-              ))}
-          </div>
-        )}
-      </div>
+      {activeSubTab === 'automation' && <CrmAutomationTab crm={crm} />}
     </section>
   );
 }

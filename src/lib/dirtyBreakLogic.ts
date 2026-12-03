@@ -6,6 +6,20 @@ import {
   INITIAL_STOCK_BY_CAMPUS,
   SEEDED_CRM_COHORT,
 } from '../data/menuData.ts';
+import {
+  CrmModuleState,
+  createInitialCrmState,
+  normalizeCampusName,
+  simulateContactAppActivated,
+  simulateContactBreakPassActivation,
+  simulateContactBreakPassCancel,
+  simulateContactContentViewed,
+  simulateContactMealReservation,
+  simulateContactOrderPaidAndCollected,
+  simulateContactPromoActivated,
+  simulateContactReservationExpired,
+  simulatePrimaFilaSignup,
+} from './crmModel.ts';
 
 export type OrderStatus = 'riservato' | 'ritirato' | 'annullato' | 'scaduto';
 
@@ -47,6 +61,7 @@ export interface DemoNotification {
 }
 
 export interface DemoState {
+  schemaVersion: number;
   lead: boolean;
   leadCampus?: CampusId;
   leadJoinedAt?: string;
@@ -61,6 +76,7 @@ export interface DemoState {
   stockByCampus: Record<CampusId, Record<string, number>>;
   events: CrmEvent[];
   notifications: DemoNotification[];
+  crm: CrmModuleState;
 }
 
 export interface ActionResult {
@@ -69,7 +85,9 @@ export interface ActionResult {
 }
 
 export const RESERVATION_DURATION_MS = 15 * 60 * 1000;
-export const DEMO_STORAGE_KEY = 'dirty_break_demo_state_v1';
+export const DEMO_SCHEMA_VERSION = 2;
+export const DEMO_STORAGE_KEY = 'dirty_break_demo_state_v2';
+export const SESSION_DEMO_EMAIL = 'studente-001@example.invalid';
 
 export function formatEuro(amount: number): string {
   return amount.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
@@ -91,6 +109,7 @@ export function cloneInitialStock(): Record<CampusId, Record<string, number>> {
 
 export function createInitialState(): DemoState {
   return {
+    schemaVersion: DEMO_SCHEMA_VERSION,
     lead: false,
     primaFilaRedeemed: false,
     campus: 'Politecnico – Leonardo',
@@ -112,6 +131,7 @@ export function createInitialState(): DemoState {
         read: false,
       },
     ],
+    crm: createInitialCrmState(),
   };
 }
 
@@ -212,9 +232,34 @@ function appendNotification(
   return [entry, ...state.notifications];
 }
 
+function ensureSessionCrmContact(state: DemoState): CrmModuleState {
+  const exists = state.crm.contacts.some((c) => c.id === SESSION_DEMO_EMAIL);
+  if (exists) return state.crm;
+  return simulatePrimaFilaSignup(state.crm, {
+    firstName: 'Studente',
+    lastName: 'Demo 001',
+    email: SESSION_DEMO_EMAIL,
+    ateneo: normalizeCampusName(state.campus),
+    tipoDiCorso: 'Triennale',
+    canaleDiProvenienza: 'Organico social',
+    consentPromo: true,
+    consentService: true,
+  }).crm;
+}
+
 export function recordEvent(state: DemoState, event: string, detail: string, nowIso?: string): DemoState {
+  let nextCrm = state.crm;
+  if (event === 'app_aperta' && state.crm.contacts.some((c) => c.id === SESSION_DEMO_EMAIL)) {
+    nextCrm = simulateContactAppActivated(nextCrm, SESSION_DEMO_EMAIL);
+  } else if (
+    event === 'piatto_visualizzato' &&
+    state.crm.contacts.some((c) => c.id === SESSION_DEMO_EMAIL)
+  ) {
+    nextCrm = simulateContactContentViewed(nextCrm, SESSION_DEMO_EMAIL, `Menu: ${detail}`);
+  }
   return {
     ...state,
+    crm: nextCrm,
     events: appendEvent(state, event, detail, nowIso),
   };
 }
@@ -241,12 +286,23 @@ export function chooseCampus(state: DemoState, campus: CampusId, nowIso?: string
 export function joinPrimaFila(state: DemoState, campus: CampusId, nowIso: string = new Date().toISOString()): DemoState {
   const effectiveCampus = state.order?.status === 'riservato' ? state.campus : campus;
   const alreadyLead = state.lead;
+  const { crm: syncedCrm } = simulatePrimaFilaSignup(state.crm, {
+    firstName: 'Studente',
+    lastName: 'Demo 001',
+    email: SESSION_DEMO_EMAIL,
+    ateneo: normalizeCampusName(effectiveCampus),
+    tipoDiCorso: 'Triennale',
+    canaleDiProvenienza: 'Organico social',
+    consentPromo: true,
+    consentService: true,
+  });
   const base: DemoState = {
     ...state,
     campus: effectiveCampus,
     lead: true,
     leadCampus: effectiveCampus,
     leadJoinedAt: state.leadJoinedAt ?? nowIso,
+    crm: syncedCrm,
   };
 
   if (alreadyLead) {
@@ -311,10 +367,25 @@ export function reserveDish(
   };
 
   const priceLabel = pricing.usedCredit ? '1 credito Break Pass' : formatEuro(pricing.numericPrice);
+  let nextCrm = state.crm;
+  if (state.lead || state.crm.contacts.some((c) => c.id === SESSION_DEMO_EMAIL)) {
+    nextCrm = ensureSessionCrmContact(state);
+    if (pricing.usedPrimaFilaPromo) {
+      nextCrm = simulateContactPromoActivated(nextCrm, SESSION_DEMO_EMAIL);
+    }
+    nextCrm = simulateContactMealReservation(
+      nextCrm,
+      SESSION_DEMO_EMAIL,
+      { id: dish.id, name: dish.name, isTrend: Boolean(dish.isTrend) },
+      now
+    ).crm;
+  }
+
   const next: DemoState = {
     ...state,
     order,
     orderSequence: nextSeq,
+    crm: nextCrm,
   };
 
   return {
@@ -379,6 +450,16 @@ export function confirmPickup(state: DemoState, now: number = Date.now()): Actio
   const nextCredits = completedOrder.usedCredit ? Math.max(0, state.credits - 1) : state.credits;
   const nextPrimaFilaRedeemed = state.primaFilaRedeemed || completedOrder.usedPrimaFilaPromo;
 
+  let nextCrm = state.crm;
+  if (state.lead || nextCrm.contacts.some((c) => c.id === SESSION_DEMO_EMAIL)) {
+    nextCrm = ensureSessionCrmContact(state);
+    nextCrm = simulateContactOrderPaidAndCollected(nextCrm, SESSION_DEMO_EMAIL, {
+      id: completedOrder.dishId,
+      name: completedOrder.name,
+      isTrend: completedOrder.isTrend,
+    }).crm;
+  }
+
   const next: DemoState = {
     ...state,
     order: completedOrder,
@@ -386,6 +467,7 @@ export function confirmPickup(state: DemoState, now: number = Date.now()): Actio
     purchases: state.purchases + 1,
     credits: nextCredits,
     primaFilaRedeemed: nextPrimaFilaRedeemed,
+    crm: nextCrm,
     stockByCampus: {
       ...state.stockByCampus,
       [completedOrder.campus]: campusStock,
@@ -449,10 +531,15 @@ export function expireReservationIfNeeded(state: DemoState, now: number = Date.n
     status: 'scaduto',
     completedAt: now,
   };
+  let nextCrm = state.crm;
+  if (nextCrm.contacts.some((c) => c.id === SESSION_DEMO_EMAIL)) {
+    nextCrm = simulateContactReservationExpired(nextCrm, SESSION_DEMO_EMAIL);
+  }
   const next: DemoState = {
     ...state,
     order: expiredOrder,
     orderHistory: [expiredOrder, ...state.orderHistory],
+    crm: nextCrm,
   };
   return {
     ...next,
@@ -469,10 +556,15 @@ export function expireReservationIfNeeded(state: DemoState, now: number = Date.n
 
 export function activateBreakPass(state: DemoState, nowIso: string = new Date().toISOString()): DemoState {
   if (state.pass) return state;
+  let nextCrm = state.crm;
+  if (state.lead || nextCrm.contacts.some((c) => c.id === SESSION_DEMO_EMAIL)) {
+    nextCrm = simulateContactBreakPassActivation(ensureSessionCrmContact(state), SESSION_DEMO_EMAIL);
+  }
   const next: DemoState = {
     ...state,
     pass: true,
     credits: 10,
+    crm: nextCrm,
   };
   return {
     ...next,
@@ -492,10 +584,15 @@ export function cancelBreakPass(state: DemoState, nowIso: string = new Date().to
   if (state.order?.status === 'riservato' && state.order.usedCredit) {
     return { state, error: 'pass_credit_locked' };
   }
+  let nextCrm = state.crm;
+  if (nextCrm.contacts.some((c) => c.id === SESSION_DEMO_EMAIL)) {
+    nextCrm = simulateContactBreakPassCancel(nextCrm, SESSION_DEMO_EMAIL);
+  }
   const next: DemoState = {
     ...state,
     pass: false,
     credits: 0,
+    crm: nextCrm,
   };
   return {
     state: {
@@ -723,14 +820,28 @@ export function loadStateFromStorage(): DemoState {
     const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw) as Partial<DemoState>;
+    if (parsed.schemaVersion !== DEMO_SCHEMA_VERSION) {
+      return createInitialState();
+    }
     const base = createInitialState();
     const merged: DemoState = {
       ...base,
       ...parsed,
+      schemaVersion: DEMO_SCHEMA_VERSION,
       stockByCampus: parsed.stockByCampus ?? base.stockByCampus,
       orderHistory: Array.isArray(parsed.orderHistory) ? parsed.orderHistory : [],
       events: Array.isArray(parsed.events) ? parsed.events : [],
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : base.notifications,
+      crm:
+        parsed.crm &&
+        parsed.crm.schemaVersion === DEMO_SCHEMA_VERSION &&
+        Array.isArray(parsed.crm.contacts) &&
+        parsed.crm.contacts.length >= 20
+          ? {
+              ...base.crm,
+              ...parsed.crm,
+            }
+          : base.crm,
     };
     return expireReservationIfNeeded(merged);
   } catch {
