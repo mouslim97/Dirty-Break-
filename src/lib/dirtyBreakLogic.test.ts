@@ -1,24 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  activateBreakPass,
+  activatePassSessione,
   buildEventsCsv,
-  cancelBreakPass,
   cancelReservation,
   chooseCampus,
   confirmPickup,
   createInitialState,
   deriveCrmMetrics,
+  expirePassSessione,
   expireReservationIfNeeded,
   filterDishes,
   formatCountdown,
   getDishPricing,
   getDishStock,
   joinPrimaFila,
+  migrateDemoState,
   normalizeStockByCampus,
+  PRIORITY_RESERVATION_DURATION_MS,
   reserveDish,
-  restockCampus,
   RESERVATION_DURATION_MS,
+  restockCampus,
 } from './dirtyBreakLogic.ts';
 import { CLASSIC_DISHES, TREND_DISH } from '../data/menuData.ts';
 
@@ -47,21 +49,24 @@ test('normalizeStockByCampus migrates legacy bowl stock to dubai-pancakes for in
   assert.equal(migrated['Milano-Bicocca']['dubai-pancakes'], 5);
 });
 
-test('Prima Fila signup unlocks 3.45 EUR on first Classic meal, then reverts to 6.90 EUR', () => {
+test('Prima Fila signup unlocks 3.45 EUR on first Classic meal, syncs 18-34 + attendance, then reverts to 6.90 EUR', () => {
   let state = createInitialState();
   const lasagna = CLASSIC_DISHES[0];
 
   assert.equal(getDishPricing(state, lasagna).numericPrice, 6.9);
 
-  state = joinPrimaFila(state, 'Milano-Bicocca', '2026-12-02T10:00:00.000Z');
+  state = joinPrimaFila(state, 'Milano-Bicocca', '25-34', 'Bootcamp', '2026-12-02T10:00:00.000Z');
   assert.equal(state.lead, true);
   assert.equal(state.campus, 'Milano-Bicocca');
+  assert.equal(state.fasciaEta, '25-34');
+  assert.equal(state.tipoDiFrequentazione, 'Bootcamp');
   assert.equal(getDishPricing(state, lasagna).numericPrice, 3.45);
   assert.equal(state.notifications[0].channel, 'Email Benvenuto (Demo)');
 
   const res1 = reserveDish(state, 'lasagna', 1_000_000);
   assert.equal(res1.error, undefined);
   assert.equal(res1.state.order?.price, 3.45);
+  assert.equal(res1.state.order?.reservationMinutes, 15);
   assert.equal(res1.state.order?.pickupCode, 'DB-DEMO-01');
 
   const pick1 = confirmPickup(res1.state, 1_000_500);
@@ -71,10 +76,7 @@ test('Prima Fila signup unlocks 3.45 EUR on first Classic meal, then reverts to 
   assert.equal(pick1.state.orderHistory.length, 1);
   assert.equal(pick1.state.orderHistory[0].status, 'ritirato');
 
-  // Stock at Milano-Bicocca decremented by 1
   assert.equal(getDishStock(pick1.state, 'lasagna', 'Milano-Bicocca'), 3);
-
-  // Subsequent Classic purchase returns to 6.90 EUR
   assert.equal(getDishPricing(pick1.state, lasagna).numericPrice, 6.9);
 });
 
@@ -100,7 +102,7 @@ test('Double reservation guard and campus lock while reservation is active', () 
   assert.equal(campusAfterCancel.state.campus, 'Milano-Bicocca');
 });
 
-test('15-minute countdown formatting and expiry blocks late pickup', () => {
+test('15-minute standard vs 30-minute Pass Sessione priority countdown and expiry blocks late pickup', () => {
   const start = 10_000_000;
   let state = createInitialState();
   state = reserveDish(state, 'burrito', start).state;
@@ -117,52 +119,78 @@ test('15-minute countdown formatting and expiry blocks late pickup', () => {
   const freshState = reserveDish(createInitialState(), 'mac', start).state;
   const expired = expireReservationIfNeeded(freshState, start + RESERVATION_DURATION_MS + 100);
   assert.equal(expired.order?.status, 'scaduto');
+
+  // With Pass Sessione active -> 30-minute priority reservation
+  let passState = activatePassSessione(createInitialState());
+  passState = reserveDish(passState, 'burrito', start).state;
+  assert.equal(passState.order?.reservationMinutes, 30);
+  assert.equal(formatCountdown(passState.order!.expiry, start), '30:00');
+  // Still valid at 20 minutes
+  const stillValid = confirmPickup(passState, start + 20 * 60 * 1000);
+  assert.equal(stillValid.error, undefined);
+  assert.equal(stillValid.state.credits, 4);
+  // Expired at 30 minutes
+  const latePriority = reserveDish(passState, 'mac', start).state;
+  const expiredPriority = expireReservationIfNeeded(latePriority, start + PRIORITY_RESERVATION_DURATION_MS + 10);
+  assert.equal(expiredPriority.order?.status, 'scaduto');
 });
 
-test('Break Pass provides 10 credits, unlocks 48h Trend early access, and guards cancellation', () => {
+test('Pass Sessione provides 5 credits (29.90 EUR), 48h Trend early access (8.90 EUR), expiry & repurchase', () => {
   let state = createInitialState();
 
-  // Trend locked without Break Pass
   const lockedAttempt = reserveDish(state, TREND_DISH.id, 1_000);
   assert.equal(lockedAttempt.error, 'trend_locked');
 
-  state = activateBreakPass(state);
+  state = activatePassSessione(state);
   assert.equal(state.pass, true);
-  assert.equal(state.credits, 10);
+  assert.equal(state.passStatus, 'Attivo');
+  assert.equal(state.credits, 5);
+  assert.equal(state.passPurchasesCount, 1);
 
   // Classic uses 1 credit
   const classicRes = reserveDish(state, 'dubai-pancakes', 2_000).state;
   assert.equal(classicRes.order?.usedCredit, true);
   assert.equal(classicRes.order?.price, 0);
+  assert.equal(classicRes.order?.reservationMinutes, 30);
 
-  // Cannot cancel pass while credit reservation is active
-  const cancelBlocked = cancelBreakPass(classicRes);
-  assert.equal(cancelBlocked.error, 'pass_credit_locked');
-
-  // Complete pickup -> credits drop to 9
   state = confirmPickup(classicRes, 3_000).state;
-  assert.equal(state.credits, 9);
+  assert.equal(state.credits, 4);
 
-  // Trend now unlocked at 8.90 EUR (full price, does not consume Classic credits)
+  // Trend unlocked at 8.90 EUR (does not consume Pass credits)
   const trendRes = reserveDish(state, TREND_DISH.id, 4_000);
   assert.equal(trendRes.error, undefined);
   assert.equal(trendRes.state.order?.price, 8.9);
   assert.equal(trendRes.state.order?.usedCredit, false);
 
   state = confirmPickup(trendRes.state, 5_000).state;
-  assert.equal(state.credits, 9);
+  assert.equal(state.credits, 4);
 
-  // Now pass cancellation works
-  const cancelOk = cancelBreakPass(state);
-  assert.equal(cancelOk.error, undefined);
-  assert.equal(cancelOk.state.pass, false);
-  assert.equal(cancelOk.state.credits, 0);
+  // Exhaust remaining 4 credits -> status becomes Esaurito and user can buy new Pass
+  state = restockCampus(state);
+  for (let i = 0; i < 4; i++) {
+    state = reserveDish(state, 'lasagna', 10_000 + i * 1_000).state;
+    state = confirmPickup(state, 10_500 + i * 1_000).state;
+  }
+  assert.equal(state.credits, 0);
+  assert.equal(state.pass, false);
+  assert.equal(state.passStatus, 'Esaurito');
+
+  // Repurchase new Pass Sessione after exhaustion
+  state = activatePassSessione(state);
+  assert.equal(state.pass, true);
+  assert.equal(state.passStatus, 'Attivo');
+  assert.equal(state.credits, 5);
+  assert.equal(state.passPurchasesCount, 2);
+
+  // Simulated expiry after 30 days
+  state = expirePassSessione(state);
+  assert.equal(state.pass, false);
+  assert.equal(state.passStatus, 'Scaduto');
 });
 
 test('Out of stock prevention and campus restock', () => {
   let state = createInitialState();
-  // Drain trend-drop stock (initial = 2)
-  state = activateBreakPass(state);
+  state = activatePassSessione(state);
   state = confirmPickup(reserveDish(state, 'trend-drop', 1_000).state, 1_500).state;
   state = confirmPickup(reserveDish(state, 'trend-drop', 2_000).state, 2_500).state;
 
@@ -174,19 +202,98 @@ test('Out of stock prevention and campus restock', () => {
   assert.equal(getDishStock(state, 'trend-drop'), 2);
 });
 
-test('CRM metrics and CSV escaping work accurately', () => {
+test('migrateDemoState preserves v2 purchases, orders, and caps legacy pass credits to 5 without data loss', () => {
+  const legacyV2 = {
+    schemaVersion: 2,
+    lead: true,
+    leadCampus: 'Milano-Bicocca',
+    primaFilaRedeemed: true,
+    campus: 'Milano-Bicocca',
+    purchases: 2,
+    pass: true,
+    credits: 8,
+    orderSequence: 2,
+    orderHistory: [
+      {
+        id: 'ord-1',
+        pickupCode: 'DB-DEMO-01',
+        dishId: 'bowl',
+        name: 'Loaded Power Bowl',
+        isTrend: false,
+        campus: 'Milano-Bicocca',
+        status: 'ritirato',
+        usedCredit: false,
+        usedPrimaFilaPromo: true,
+        paymentMethod: 'break_pass',
+        price: 3.45,
+        createdAt: 1000,
+        expiry: 2000,
+      },
+    ],
+    crm: {
+      schemaVersion: 2,
+      demoDate: '2027-03-10',
+      contacts: [
+        {
+          id: 'luca.ferraro@esempio.it',
+          email: 'luca.ferraro@esempio.it',
+          contactCode: 'DB-01',
+          firstName: 'Luca',
+          lastName: 'Ferraro',
+          ateneo: 'Politecnico - Leonardo',
+          tipoDiCorso: 'Triennale',
+          canaleDiProvenienza: 'TikTok Ads',
+          codiceMetaPrezzoAttivato: true,
+          numeroAcquisti: 7,
+          contenutiVisti: ['Menu Classic', 'Break Pass'],
+          lifecycleStage: 'Customer',
+          iscrittoPrimaFila: true,
+          appAttivata: true,
+          prenotazioneAttiva: false,
+          codiceMetaPrezzoUsato: true,
+          dataPrimoAcquisto: '2027-03-01',
+          dataSecondoAcquisto: '2027-03-05',
+          dataUltimoAcquisto: '2027-03-10',
+          acquistiClassic30Giorni: 6,
+          statoBreakPass: 'Attivo',
+          pastiResidui: 9,
+          dataRinnovoBreakPass: '2027-04-09',
+          recordDemo: true,
+        },
+      ],
+    },
+  };
+
+  const migrated = migrateDemoState(legacyV2);
+  assert.equal(migrated.schemaVersion, 3);
+  assert.equal(migrated.purchases, 2);
+  assert.equal(migrated.pass, true);
+  assert.equal(migrated.passStatus, 'Attivo');
+  assert.equal(migrated.credits, 5); // Capped to 5
+  assert.equal(migrated.orderHistory[0].dishId, 'dubai-pancakes');
+  assert.equal(migrated.orderHistory[0].name, 'Dubai Chocolate Pancakes');
+  assert.equal(migrated.orderHistory[0].paymentMethod, 'pass_sessione');
+  assert.equal(migrated.crm.schemaVersion, 3);
+  assert.equal(migrated.crm.contacts[0].numeroAcquisti, 7);
+  assert.equal(migrated.crm.contacts[0].fasciaEta, '18-24');
+  assert.equal(migrated.crm.contacts[0].tipoDiFrequentazione, 'Laurea');
+  assert.equal(migrated.crm.contacts[0].statoPassSessione, 'Attivo');
+  assert.equal(migrated.crm.contacts[0].creditiPassSessioneResidui, 5);
+});
+
+test('CRM metrics use 29.90 EUR Pass Sessione and CSV escaping works accurately', () => {
   let state = createInitialState();
   state = joinPrimaFila(state, 'Politecnico – Leonardo');
   state = reserveDish(state, 'lasagna', 1_000).state;
   state = confirmPickup(state, 2_000).state;
-  state = activateBreakPass(state);
+  state = activatePassSessione(state);
 
   const metrics = deriveCrmMetrics(state);
   assert.equal(metrics.session.signups, 1);
   assert.equal(metrics.session.reservations, 1);
   assert.equal(metrics.session.pickups, 1);
   assert.equal(metrics.session.passActivations, 1);
-  assert.equal(metrics.session.simulatedRevenue, 63.35); // 3.45 + 59.90
+  assert.equal(metrics.session.simulatedRevenue, 33.35); // 3.45 + 29.90
   assert.equal(metrics.pipeline.every((p) => p.sessionReached), true);
 
   const csv = buildEventsCsv([

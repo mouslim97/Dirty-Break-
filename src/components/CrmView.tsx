@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
+  AgeBracket,
+  AttendanceType,
   CrmModuleState,
   DealStage,
   SupportTicket,
@@ -21,11 +23,11 @@ import {
   openSupportTicket,
   resolveSupportTicket,
   simulateContactAppActivated,
-  simulateContactBreakPassActivation,
-  simulateContactBreakPassCancel,
   simulateContactContentViewed,
   simulateContactMealReservation,
   simulateContactOrderPaidAndCollected,
+  simulateContactPassSessioneExpired,
+  simulateContactPassSessionePurchase,
   simulateContactPromoActivated,
   simulateContactReservationExpired,
   simulateOrderRefund,
@@ -76,7 +78,8 @@ export function CrmView({ state, onUpdateCrm, onResetDemo }: CrmViewProps) {
     lastName: string;
     email: string;
     ateneo: string;
-    tipoDiCorso: string;
+    fasciaEta: AgeBracket;
+    tipoDiFrequentazione: AttendanceType;
     canaleDiProvenienza: string;
     utmSource: string;
     utmMedium: string;
@@ -267,12 +270,14 @@ export function CrmView({ state, onUpdateCrm, onResetDemo }: CrmViewProps) {
           <div className="text-xs font-black text-[#221139] mt-1 tabular-nums">
             {summary.segmentCounts.curious} Curious · {summary.segmentCounts.hungry} Hungry · {summary.segmentCounts.loyal} Loyal
           </div>
-          <div className="text-[10px] text-[#5F4E70] mt-0.5">Lead esterni: {summary.lifecycleCounts.Lead}</div>
+          <div className="text-[10px] text-[#5F4E70] mt-0.5">
+            Titolari Pass: {summary.segmentCounts.activePassHolders} · Lead: {summary.lifecycleCounts.Lead}
+          </div>
         </div>
         <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-xl px-3.5 py-2.5">
-          <div className="text-[10px] font-black uppercase tracking-wider text-[#5F4E70]">Break Pass attivi</div>
-          <div className="font-display text-3xl text-[#8C52FF] tabular-nums">{summary.activeBreakPasses}</div>
-          <div className="text-[10px] text-[#5F4E70]">59,90 €/mese · 10 Classic</div>
+          <div className="text-[10px] font-black uppercase tracking-wider text-[#5F4E70]">Pass Sessione attivi</div>
+          <div className="font-display text-3xl text-[#8C52FF] tabular-nums">{summary.activePassSessioneCount}</div>
+          <div className="text-[10px] text-[#5F4E70]">29,90 € · 5 Classic · 30 gg</div>
         </div>
       </div>
 
@@ -341,11 +346,11 @@ export function CrmView({ state, onUpdateCrm, onResetDemo }: CrmViewProps) {
           onSimulateRefundOrder={(orderId) =>
             onUpdateCrm((prev) => simulateOrderRefund(prev, orderId))
           }
-          onSimulateActivatePass={(contactId) =>
-            onUpdateCrm((prev) => simulateContactBreakPassActivation(prev, contactId))
+          onSimulatePurchasePass={(contactId) =>
+            onUpdateCrm((prev) => simulateContactPassSessionePurchase(prev, contactId))
           }
-          onSimulateCancelPass={(contactId) =>
-            onUpdateCrm((prev) => simulateContactBreakPassCancel(prev, contactId))
+          onSimulateExpirePass={(contactId) =>
+            onUpdateCrm((prev) => simulateContactPassSessioneExpired(prev, contactId))
           }
         />
       )}

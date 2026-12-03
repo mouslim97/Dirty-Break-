@@ -7,23 +7,34 @@ import {
   SEEDED_CRM_COHORT,
 } from '../data/menuData.ts';
 import {
+  addDaysIso,
+  AgeBracket,
+  AttendanceType,
   CrmModuleState,
   createInitialCrmState,
+  formatItalianDate,
+  migrateCrmState,
   normalizeCampusName,
+  PASS_RESERVATION_MINUTES,
+  PASS_SESSIONE_CREDITS,
+  PASS_SESSIONE_PRICE,
+  PASS_SESSIONE_VALIDITY_DAYS,
+  PassSessioneStatus,
   simulateContactAppActivated,
-  simulateContactBreakPassActivation,
-  simulateContactBreakPassCancel,
   simulateContactContentViewed,
   simulateContactMealReservation,
   simulateContactOrderPaidAndCollected,
+  simulateContactPassSessioneExpired,
+  simulateContactPassSessionePurchase,
   simulateContactPromoActivated,
   simulateContactReservationExpired,
   simulatePrimaFilaSignup,
+  STANDARD_RESERVATION_MINUTES,
 } from './crmModel.ts';
 
 export type OrderStatus = 'riservato' | 'ritirato' | 'annullato' | 'scaduto';
 
-export type PaymentMethod = 'card_demo' | 'break_pass' | 'prima_fila_promo';
+export type PaymentMethod = 'card_demo' | 'pass_sessione' | 'prima_fila_promo';
 
 export interface DemoOrder {
   id: string;
@@ -39,6 +50,7 @@ export interface DemoOrder {
   price: number;
   createdAt: number;
   expiry: number;
+  reservationMinutes: number;
   completedAt?: number;
 }
 
@@ -65,6 +77,8 @@ export interface DemoState {
   lead: boolean;
   leadCampus?: CampusId;
   leadJoinedAt?: string;
+  fasciaEta: AgeBracket;
+  tipoDiFrequentazione: AttendanceType;
   primaFilaRedeemed: boolean;
   campus: CampusId;
   order: DemoOrder | null;
@@ -72,7 +86,11 @@ export interface DemoState {
   orderSequence: number;
   purchases: number;
   pass: boolean;
+  passStatus: PassSessioneStatus;
   credits: number;
+  passPurchasedAt: string | null;
+  passExpiresAt: string | null;
+  passPurchasesCount: number;
   stockByCampus: Record<CampusId, Record<string, number>>;
   events: CrmEvent[];
   notifications: DemoNotification[];
@@ -81,12 +99,14 @@ export interface DemoState {
 
 export interface ActionResult {
   state: DemoState;
-  error?: 'active_reservation' | 'out_of_stock' | 'trend_locked' | 'no_active_order' | 'expired' | 'pass_credit_locked';
+  error?: 'active_reservation' | 'out_of_stock' | 'trend_locked' | 'no_active_order' | 'expired';
 }
 
-export const RESERVATION_DURATION_MS = 15 * 60 * 1000;
-export const DEMO_SCHEMA_VERSION = 2;
-export const DEMO_STORAGE_KEY = 'dirty_break_demo_state_v2';
+export const RESERVATION_DURATION_MS = STANDARD_RESERVATION_MINUTES * 60 * 1000;
+export const PRIORITY_RESERVATION_DURATION_MS = PASS_RESERVATION_MINUTES * 60 * 1000;
+export const DEMO_SCHEMA_VERSION = 3;
+export const DEMO_STORAGE_KEY = 'dirty_break_demo_state_v3';
+export const LEGACY_DEMO_STORAGE_KEY_V2 = 'dirty_break_demo_state_v2';
 export const SESSION_DEMO_EMAIL = 'studente-001@example.invalid';
 
 export function formatEuro(amount: number): string {
@@ -100,6 +120,16 @@ export function formatCountdown(expiry: number, now: number = Date.now()): strin
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
+export function getReservationMinutes(state: DemoState): number {
+  return state.pass && state.passStatus === 'Attivo'
+    ? PASS_RESERVATION_MINUTES
+    : STANDARD_RESERVATION_MINUTES;
+}
+
+export function getReservationDurationMs(state: DemoState): number {
+  return getReservationMinutes(state) * 60 * 1000;
+}
+
 export function cloneInitialStock(): Record<CampusId, Record<string, number>> {
   return {
     'Politecnico – Leonardo': { ...INITIAL_STOCK_BY_CAMPUS['Politecnico – Leonardo'] },
@@ -111,6 +141,8 @@ export function createInitialState(): DemoState {
   return {
     schemaVersion: DEMO_SCHEMA_VERSION,
     lead: false,
+    fasciaEta: '18-24',
+    tipoDiFrequentazione: 'Laurea',
     primaFilaRedeemed: false,
     campus: 'Politecnico – Leonardo',
     order: null,
@@ -118,7 +150,11 @@ export function createInitialState(): DemoState {
     orderSequence: 0,
     purchases: 0,
     pass: false,
+    passStatus: 'Non attivo',
     credits: 0,
+    passPurchasedAt: null,
+    passExpiresAt: null,
+    passPurchasesCount: 0,
     stockByCampus: cloneInitialStock(),
     events: [],
     notifications: [
@@ -126,7 +162,7 @@ export function createInitialState(): DemoState {
         id: 'notif-init',
         time: new Date().toISOString(),
         title: 'Benvenuto nella demo Dirty Break',
-        body: 'Esplora il menu inclusivo, simula Prima Fila (3,45 €), prenota un pasto per 15 minuti o attiva il Break Pass.',
+        body: 'Esplora il menu inclusivo, simula Prima Fila (3,45 €), prenota un pasto (15 min standard o 30 min con Pass Sessione) e riscaldalo in uno dei 5 microonde della Heating Station.',
         channel: 'App Push (Demo)',
         read: false,
       },
@@ -154,6 +190,8 @@ export interface ComputedDishPricing {
 }
 
 export function getDishPricing(state: DemoState, dish: Dish): ComputedDishPricing {
+  const hasActivePass = state.pass && state.passStatus === 'Attivo';
+
   if (dish.isTrend) {
     return {
       displayPrice: formatEuro(dish.price),
@@ -161,17 +199,17 @@ export function getDishPricing(state: DemoState, dish: Dish): ComputedDishPricin
       usedCredit: false,
       usedPrimaFilaPromo: false,
       paymentMethod: 'card_demo',
-      trendLocked: !state.pass,
+      trendLocked: !hasActivePass,
     };
   }
 
-  if (state.pass && state.credits > 0) {
+  if (hasActivePass && state.credits > 0) {
     return {
-      displayPrice: '1 credito Break Pass',
+      displayPrice: '1 credito Pass Sessione',
       numericPrice: 0,
       usedCredit: true,
       usedPrimaFilaPromo: false,
-      paymentMethod: 'break_pass',
+      paymentMethod: 'pass_sessione',
       trendLocked: false,
     };
   }
@@ -240,7 +278,8 @@ function ensureSessionCrmContact(state: DemoState): CrmModuleState {
     lastName: 'Demo 001',
     email: SESSION_DEMO_EMAIL,
     ateneo: normalizeCampusName(state.campus),
-    tipoDiCorso: 'Triennale',
+    fasciaEta: state.fasciaEta,
+    tipoDiFrequentazione: state.tipoDiFrequentazione,
     canaleDiProvenienza: 'Organico social',
     consentPromo: true,
     consentService: true,
@@ -283,7 +322,13 @@ export function chooseCampus(state: DemoState, campus: CampusId, nowIso?: string
   };
 }
 
-export function joinPrimaFila(state: DemoState, campus: CampusId, nowIso: string = new Date().toISOString()): DemoState {
+export function joinPrimaFila(
+  state: DemoState,
+  campus: CampusId,
+  fasciaEta: AgeBracket = state.fasciaEta,
+  tipoDiFrequentazione: AttendanceType = state.tipoDiFrequentazione,
+  nowIso: string = new Date().toISOString()
+): DemoState {
   const effectiveCampus = state.order?.status === 'riservato' ? state.campus : campus;
   const alreadyLead = state.lead;
   const { crm: syncedCrm } = simulatePrimaFilaSignup(state.crm, {
@@ -291,7 +336,8 @@ export function joinPrimaFila(state: DemoState, campus: CampusId, nowIso: string
     lastName: 'Demo 001',
     email: SESSION_DEMO_EMAIL,
     ateneo: normalizeCampusName(effectiveCampus),
-    tipoDiCorso: 'Triennale',
+    fasciaEta,
+    tipoDiFrequentazione,
     canaleDiProvenienza: 'Organico social',
     consentPromo: true,
     consentService: true,
@@ -299,6 +345,8 @@ export function joinPrimaFila(state: DemoState, campus: CampusId, nowIso: string
   const base: DemoState = {
     ...state,
     campus: effectiveCampus,
+    fasciaEta,
+    tipoDiFrequentazione,
     lead: true,
     leadCampus: effectiveCampus,
     leadJoinedAt: state.leadJoinedAt ?? nowIso,
@@ -311,11 +359,16 @@ export function joinPrimaFila(state: DemoState, campus: CampusId, nowIso: string
 
   return {
     ...base,
-    events: appendEvent(base, 'prima_fila_iscrizione', 'Lista pre-lancio; primo pasto Classic a 3,45 €', nowIso),
+    events: appendEvent(
+      base,
+      'prima_fila_iscrizione',
+      `Lista pre-lancio (${fasciaEta} · ${tipoDiFrequentazione}); primo pasto Classic a 3,45 €`,
+      nowIso
+    ),
     notifications: appendNotification(
       base,
       'Benvenuto in Prima Fila! Promo 3,45 € attiva',
-      `Ciao STUDENTE-001! Sei in lista per ${effectiveCampus}. Il tuo primo pasto Classic nella demo costa 3,45 € (-50%).`,
+      `Ciao STUDENTE-001! Sei in lista per ${effectiveCampus} (${fasciaEta} · ${tipoDiFrequentazione}). Il tuo primo pasto Classic nella demo costa 3,45 € (-50%).`,
       'Email Benvenuto (Demo)',
       nowIso
     ),
@@ -346,6 +399,8 @@ export function reserveDish(
     return { state, error: 'out_of_stock' };
   }
 
+  const reservationMinutes = getReservationMinutes(state);
+  const durationMs = reservationMinutes * 60 * 1000;
   const nextSeq = state.orderSequence + 1;
   const pickupCode = `DB-DEMO-${String(nextSeq).padStart(2, '0')}`;
   const nowIso = new Date(now).toISOString();
@@ -363,10 +418,11 @@ export function reserveDish(
     paymentMethod: pricing.paymentMethod,
     price: pricing.numericPrice,
     createdAt: now,
-    expiry: now + RESERVATION_DURATION_MS,
+    expiry: now + durationMs,
+    reservationMinutes,
   };
 
-  const priceLabel = pricing.usedCredit ? '1 credito Break Pass' : formatEuro(pricing.numericPrice);
+  const priceLabel = pricing.usedCredit ? '1 credito Pass Sessione' : formatEuro(pricing.numericPrice);
   let nextCrm = state.crm;
   if (state.lead || state.crm.contacts.some((c) => c.id === SESSION_DEMO_EMAIL)) {
     nextCrm = ensureSessionCrmContact(state);
@@ -388,14 +444,24 @@ export function reserveDish(
     crm: nextCrm,
   };
 
+  const priorityTag =
+    reservationMinutes === PASS_RESERVATION_MINUTES
+      ? '30 minuti (prenotazione prioritaria Pass Sessione)'
+      : '15 minuti';
+
   return {
     state: {
       ...next,
-      events: appendEvent(next, 'pasto_riservato', `${dish.name} • ${priceLabel} • ${pickupCode}`, nowIso),
+      events: appendEvent(
+        next,
+        'pasto_riservato',
+        `${dish.name} • ${priceLabel} • ${pickupCode} (${reservationMinutes}m)`,
+        nowIso
+      ),
       notifications: appendNotification(
         next,
         `Prenotazione attiva (${pickupCode})`,
-        `${dish.name} bloccato per 15 minuti presso ${state.campus}.`,
+        `${dish.name} bloccato per ${priorityTag} al distributore refrigerato di ${state.campus}.`,
         'Distributore (Demo)',
         nowIso
       ),
@@ -411,6 +477,7 @@ export function confirmPickup(state: DemoState, now: number = Date.now()): Actio
   const nowIso = new Date(now).toISOString();
 
   if (now >= state.order.expiry) {
+    const mins = state.order.reservationMinutes ?? STANDARD_RESERVATION_MINUTES;
     const expiredOrder: DemoOrder = {
       ...state.order,
       status: 'scaduto',
@@ -428,7 +495,7 @@ export function confirmPickup(state: DemoState, now: number = Date.now()): Actio
         notifications: appendNotification(
           expiredState,
           'Prenotazione scaduta',
-          `Il timer di 15 minuti per ${expiredOrder.name} è terminato.`,
+          `Il timer di ${mins} minuti per ${expiredOrder.name} è terminato.`,
           'App Push (Demo)',
           nowIso
         ),
@@ -448,6 +515,9 @@ export function confirmPickup(state: DemoState, now: number = Date.now()): Actio
   campusStock[completedOrder.dishId] = Math.max(0, currentQty - 1);
 
   const nextCredits = completedOrder.usedCredit ? Math.max(0, state.credits - 1) : state.credits;
+  const passExhausted = completedOrder.usedCredit && nextCredits === 0;
+  const nextPassActive = passExhausted ? false : state.pass;
+  const nextPassStatus: PassSessioneStatus = passExhausted ? 'Esaurito' : state.passStatus;
   const nextPrimaFilaRedeemed = state.primaFilaRedeemed || completedOrder.usedPrimaFilaPromo;
 
   let nextCrm = state.crm;
@@ -460,12 +530,14 @@ export function confirmPickup(state: DemoState, now: number = Date.now()): Actio
     }).crm;
   }
 
-  const next: DemoState = {
+  let next: DemoState = {
     ...state,
     order: completedOrder,
     orderHistory: [completedOrder, ...state.orderHistory],
     purchases: state.purchases + 1,
     credits: nextCredits,
+    pass: nextPassActive,
+    passStatus: nextPassStatus,
     primaFilaRedeemed: nextPrimaFilaRedeemed,
     crm: nextCrm,
     stockByCampus: {
@@ -474,21 +546,49 @@ export function confirmPickup(state: DemoState, now: number = Date.now()): Actio
     },
   };
 
-  const detailPrice = completedOrder.usedCredit ? 'credito utilizzato' : formatEuro(completedOrder.price);
+  const detailPrice = completedOrder.usedCredit
+    ? `1 credito Pass Sessione (${nextCredits}/5 rim.)`
+    : formatEuro(completedOrder.price);
 
-  return {
-    state: {
+  next = {
+    ...next,
+    events: appendEvent(next, 'pasto_ritirato', `${completedOrder.name} • ${detailPrice}`, nowIso),
+    notifications: appendNotification(
+      next,
+      'Ritiro confermato! Ora riscalda al Corner',
+      `Hai ritirato ${completedOrder.name} (${completedOrder.pickupCode}) dal distributore refrigerato con posate e tovagliolo. Riscaldalo in uno dei 5 microonde della Heating Station e goditi la pausa!`,
+      'Distributore (Demo)',
+      nowIso
+    ),
+  };
+
+  if (completedOrder.usedCredit && nextCredits > 0 && nextCredits <= 2) {
+    next = {
       ...next,
-      events: appendEvent(next, 'pasto_ritirato', `${completedOrder.name} • ${detailPrice}`, nowIso),
       notifications: appendNotification(
         next,
-        'Ritiro confermato! Buon break',
-        `${completedOrder.name} erogato con posate e tovagliolo (${completedOrder.pickupCode}).`,
-        'Distributore (Demo)',
+        `Promemoria Pass Sessione: ${nextCredits}/5 crediti rimasti`,
+        `Ti restano ${nextCredits} crediti Classic validi fino al ${formatItalianDate(
+          next.passExpiresAt
+        )}. Ricorda che non è previsto alcun rinnovo automatico.`,
+        'App Push (Demo)',
         nowIso
       ),
-    },
-  };
+    };
+  } else if (passExhausted) {
+    next = {
+      ...next,
+      notifications: appendNotification(
+        next,
+        'Pass Sessione esaurito (0/5 crediti)',
+        'Hai utilizzato tutti e 5 i pasti del tuo Pass Sessione (nessun rinnovo automatico). Puoi acquistare un nuovo carnet a 29,90 € quando vuoi.',
+        'App Push (Demo)',
+        nowIso
+      ),
+    };
+  }
+
+  return { state: next };
 }
 
 export function cancelReservation(state: DemoState, now: number = Date.now()): ActionResult {
@@ -513,7 +613,7 @@ export function cancelReservation(state: DemoState, now: number = Date.now()): A
       notifications: appendNotification(
         next,
         'Prenotazione annullata',
-        `${cancelledOrder.name} è stato liberato nel distributore di ${cancelledOrder.campus}.`,
+        `${cancelledOrder.name} è stato liberato nel distributore refrigerato di ${cancelledOrder.campus}.`,
         'App Push (Demo)',
         nowIso
       ),
@@ -525,6 +625,7 @@ export function expireReservationIfNeeded(state: DemoState, now: number = Date.n
   if (!state.order || state.order.status !== 'riservato' || now < state.order.expiry) {
     return state;
   }
+  const mins = state.order.reservationMinutes ?? STANDARD_RESERVATION_MINUTES;
   const nowIso = new Date(now).toISOString();
   const expiredOrder: DemoOrder = {
     ...state.order,
@@ -547,65 +648,86 @@ export function expireReservationIfNeeded(state: DemoState, now: number = Date.n
     notifications: appendNotification(
       next,
       'Prenotazione scaduta',
-      `I 15 minuti per ${expiredOrder.name} sono terminati.`,
+      `I ${mins} minuti per ${expiredOrder.name} sono terminati.`,
       'App Push (Demo)',
       nowIso
     ),
   };
 }
 
-export function activateBreakPass(state: DemoState, nowIso: string = new Date().toISOString()): DemoState {
-  if (state.pass) return state;
+export function activatePassSessione(state: DemoState, nowIso: string = new Date().toISOString()): DemoState {
+  if (state.pass && state.passStatus === 'Attivo' && state.credits > 0) return state;
+
   let nextCrm = state.crm;
   if (state.lead || nextCrm.contacts.some((c) => c.id === SESSION_DEMO_EMAIL)) {
-    nextCrm = simulateContactBreakPassActivation(ensureSessionCrmContact(state), SESSION_DEMO_EMAIL);
+    nextCrm = simulateContactPassSessionePurchase(ensureSessionCrmContact(state), SESSION_DEMO_EMAIL);
   }
+
+  const purchaseIso = state.crm.demoDate;
+  const expiryIso = addDaysIso(purchaseIso, PASS_SESSIONE_VALIDITY_DAYS);
+  const nextCount = state.passPurchasesCount + 1;
+
   const next: DemoState = {
     ...state,
     pass: true,
-    credits: 10,
+    passStatus: 'Attivo',
+    credits: PASS_SESSIONE_CREDITS,
+    passPurchasedAt: purchaseIso,
+    passExpiresAt: expiryIso,
+    passPurchasesCount: nextCount,
     crm: nextCrm,
   };
+
   return {
     ...next,
-    events: appendEvent(next, 'break_pass_attivato', '10 pasti Classic • 59,90 € mensili (simulazione)', nowIso),
+    events: appendEvent(
+      next,
+      'pass_sessione_acquistato',
+      `Pass #${nextCount} • 5 pasti Classic • 29,90 € (valido 30 gg fino al ${formatItalianDate(
+        expiryIso
+      )}, nessun rinnovo automatico)`,
+      nowIso
+    ),
     notifications: appendNotification(
       next,
-      'Break Pass attivato (10/10 crediti)',
-      'Hai 10 pasti Classic (5,99 €/pasto equiv.) e accesso anticipato di 48h al Trend del mese.',
+      'Pass Sessione attivato (5/5 crediti)',
+      `Carnet da 29,90 € attivo fino al ${formatItalianDate(
+        expiryIso
+      )} (nessun rinnovo automatico). Hai 5 pasti Classic (5,98 €/pasto equiv.), prenotazione prioritaria da 30 minuti e accesso anticipato 48h al Trend (8,90 €).`,
       'Email Benvenuto (Demo)',
       nowIso
     ),
   };
 }
 
-export function cancelBreakPass(state: DemoState, nowIso: string = new Date().toISOString()): ActionResult {
-  if (!state.pass) return { state };
-  if (state.order?.status === 'riservato' && state.order.usedCredit) {
-    return { state, error: 'pass_credit_locked' };
-  }
+export function expirePassSessione(state: DemoState, nowIso: string = new Date().toISOString()): DemoState {
+  if (!state.pass || state.passStatus !== 'Attivo') return state;
   let nextCrm = state.crm;
   if (nextCrm.contacts.some((c) => c.id === SESSION_DEMO_EMAIL)) {
-    nextCrm = simulateContactBreakPassCancel(nextCrm, SESSION_DEMO_EMAIL);
+    nextCrm = simulateContactPassSessioneExpired(nextCrm, SESSION_DEMO_EMAIL);
   }
+  const unusedCredits = state.credits;
   const next: DemoState = {
     ...state,
     pass: false,
-    credits: 0,
+    passStatus: 'Scaduto',
     crm: nextCrm,
   };
   return {
-    state: {
-      ...next,
-      events: appendEvent(next, 'break_pass_disdetto', 'Disdetta dimostrativa; condizioni reali da definire', nowIso),
-      notifications: appendNotification(
-        next,
-        'Break Pass disdetto (demo)',
-        'Rinnovo simulato disattivato. Puoi riattivare il pass in qualsiasi momento.',
-        'App Push (Demo)',
-        nowIso
-      ),
-    },
+    ...next,
+    events: appendEvent(
+      next,
+      'pass_sessione_scaduto',
+      `Scadenza 30 gg simulata (${unusedCredits} crediti residui scaduti; nessun rinnovo automatico)`,
+      nowIso
+    ),
+    notifications: appendNotification(
+      next,
+      'Pass Sessione scaduto (nessun addebito automatico)',
+      `La validità di 30 giorni del tuo carnet è terminata (${unusedCredits} crediti non usati). Nessun rinnovo automatico applicato: acquista un nuovo Pass Sessione quando vuoi.`,
+      'App Push (Demo)',
+      nowIso
+    ),
   };
 }
 
@@ -674,13 +796,20 @@ export function deriveCrmMetrics(state: DemoState): CrmMetrics {
   const sessionSignups = state.lead ? 1 : 0;
   const sessionReservations = state.events.filter((e) => e.event === 'pasto_riservato').length;
   const sessionPickups = state.purchases;
-  const sessionPass = state.pass ? 1 : 0;
+  const sessionPass = state.passPurchasesCount;
 
   const sessionOrdersRevenue = state.orderHistory
     .filter((o) => o.status === 'ritirato')
     .reduce((acc, o) => acc + o.price, 0);
-  const sessionRevenue = Number((sessionOrdersRevenue + (state.pass ? 59.9 : 0)).toFixed(2));
-  const sessionConversion = sessionSignups > 0 ? Math.round((Math.min(1, sessionPickups) / sessionSignups) * 100) : sessionPickups > 0 ? 100 : 0;
+  const sessionRevenue = Number(
+    (sessionOrdersRevenue + state.passPurchasesCount * PASS_SESSIONE_PRICE).toFixed(2)
+  );
+  const sessionConversion =
+    sessionSignups > 0
+      ? Math.round((Math.min(1, sessionPickups) / sessionSignups) * 100)
+      : sessionPickups > 0
+      ? 100
+      : 0;
 
   const baseCohortSignups = SEEDED_CRM_COHORT.length;
   const baseCohortPickups = SEEDED_CRM_COHORT.reduce((acc, c) => acc + c.purchases, 0);
@@ -691,9 +820,12 @@ export function deriveCrmMetrics(state: DemoState): CrmMetrics {
   const combinedReservations = baseCohortPickups + 3 + sessionReservations;
   const combinedPickups = baseCohortPickups + sessionPickups;
   const combinedPass = baseCohortPass + sessionPass;
-  const combinedRevenue = Number((baseCohortPickups * 6.9 + baseCohortPass * 59.9 + sessionRevenue).toFixed(2));
+  const combinedRevenue = Number(
+    (baseCohortPickups * 6.9 + baseCohortPass * PASS_SESSIONE_PRICE + sessionRevenue).toFixed(2)
+  );
   const combinedCustomers = baseCohortCustomers + (sessionPickups > 0 ? 1 : 0);
-  const combinedConversion = combinedSignups > 0 ? Math.round((combinedCustomers / combinedSignups) * 100) : 0;
+  const combinedConversion =
+    combinedSignups > 0 ? Math.round((combinedCustomers / combinedSignups) * 100) : 0;
 
   const hasInterest = state.events.some(
     (e) => e.event === 'piatto_visualizzato' || e.event === 'pasto_riservato'
@@ -726,8 +858,8 @@ export function deriveCrmMetrics(state: DemoState): CrmMetrics {
     },
     {
       step: 5,
-      label: 'Abbonato',
-      sessionReached: state.pass,
+      label: 'Pass Sessione',
+      sessionReached: state.passPurchasesCount > 0,
       cohortCount: combinedPass,
     },
   ];
@@ -736,33 +868,33 @@ export function deriveCrmMetrics(state: DemoState): CrmMetrics {
     {
       id: 'auto-welcome',
       name: 'Welcome Prima Fila & Promo 3,45 €',
-      trigger: 'Iscrizione a Prima Fila',
+      trigger: 'Iscrizione a Prima Fila (18–34 · Laurea / Bootcamp)',
       action: 'Invio email benvenuto simulata + attivazione voucher -50% primo Classic',
       status: state.lead ? 'Attivata nella sessione' : 'Pronta (standby)',
       executions: baseCohortSignups + sessionSignups,
     },
     {
       id: 'auto-countdown',
-      name: 'Promemoria Riserva 15 Minuti',
-      trigger: 'Pasto riservato in app',
-      action: 'Push notifica codice ritiro DB-DEMO + alert pre-scadenza',
+      name: 'Promemoria Riserva (15m / 30m Pass Sessione)',
+      trigger: 'Pasto riservato al distributore refrigerato',
+      action: 'Push codice ritiro DB-DEMO + indicazione Heating Station (5 microonde)',
       status: sessionReservations > 0 ? 'Attivata nella sessione' : 'Pronta (standby)',
       executions: baseCohortPickups + 3 + sessionReservations,
     },
     {
       id: 'auto-upsell',
-      name: 'Post-Ritiro & Proposta Break Pass',
-      trigger: 'Completamento 1° ritiro al corner',
-      action: 'Richiesta feedback + proposta Break Pass 59,90 €/mese (5,99 €/pasto)',
+      name: 'Post-Ritiro & Proposta Pass Sessione',
+      trigger: '3° acquisto Classic in 30 gg (senza Pass attivo) o >= 2 ordini serali pre-esame',
+      action: 'Proposta carnet Pass Sessione 29,90 € (5 Classic, 5,98 €/pasto, 30 gg)',
       status: state.purchases > 0 ? 'Attivata nella sessione' : 'Pronta (standby)',
       executions: baseCohortCustomers + (state.purchases > 0 ? 1 : 0),
     },
     {
       id: 'auto-trend',
-      name: 'Early Access Trend Drop 48h',
-      trigger: 'Attivazione Break Pass',
-      action: 'Sblocco anteprima 48h del piatto Trend mensile + riepilogo crediti',
-      status: state.pass ? 'Attivata nella sessione' : 'Pronta (standby)',
+      name: 'Pass Sessione: 30m Priorità & Trend 48h',
+      trigger: 'Acquisto Pass Sessione (senza rinnovo automatico)',
+      action: 'Sblocco anteprima 48h Trend (8,90 €) + avvisi scadenza crediti 30 gg',
+      status: state.passPurchasesCount > 0 ? 'Attivata nella sessione' : 'Pronta (standby)',
       executions: baseCohortPass + sessionPass,
     },
   ];
@@ -839,38 +971,157 @@ export function normalizeStockByCampus(
   return result;
 }
 
+export function migrateDemoState(rawParsed: unknown): DemoState {
+  const base = createInitialState();
+  if (!rawParsed || typeof rawParsed !== 'object') return base;
+  const parsed = rawParsed as Record<string, unknown>;
+
+  const migratedCrm = parsed.crm ? migrateCrmState(parsed.crm) : base.crm;
+  const rawOrder = parsed.order as Record<string, unknown> | null | undefined;
+  const migratedOrder: DemoOrder | null = rawOrder
+    ? {
+        id: String(rawOrder.id ?? ''),
+        pickupCode: String(rawOrder.pickupCode ?? ''),
+        dishId: rawOrder.dishId === 'bowl' ? 'dubai-pancakes' : String(rawOrder.dishId ?? ''),
+        name:
+          rawOrder.name === 'Loaded Power Bowl'
+            ? 'Dubai Chocolate Pancakes'
+            : String(rawOrder.name ?? ''),
+        isTrend: Boolean(rawOrder.isTrend),
+        campus: (rawOrder.campus as CampusId) ?? 'Politecnico – Leonardo',
+        status: (rawOrder.status as OrderStatus) ?? 'riservato',
+        usedCredit: Boolean(rawOrder.usedCredit),
+        usedPrimaFilaPromo: Boolean(rawOrder.usedPrimaFilaPromo),
+        paymentMethod:
+          rawOrder.paymentMethod === 'break_pass'
+            ? 'pass_sessione'
+            : ((rawOrder.paymentMethod as PaymentMethod) ?? 'card_demo'),
+        price: typeof rawOrder.price === 'number' ? rawOrder.price : 6.9,
+        createdAt: typeof rawOrder.createdAt === 'number' ? rawOrder.createdAt : Date.now(),
+        expiry: typeof rawOrder.expiry === 'number' ? rawOrder.expiry : Date.now(),
+        reservationMinutes:
+          typeof rawOrder.reservationMinutes === 'number'
+            ? rawOrder.reservationMinutes
+            : STANDARD_RESERVATION_MINUTES,
+        completedAt: typeof rawOrder.completedAt === 'number' ? rawOrder.completedAt : undefined,
+      }
+    : null;
+
+  const rawHistory = Array.isArray(parsed.orderHistory) ? parsed.orderHistory : [];
+  const migratedHistory: DemoOrder[] = rawHistory.map((item) => {
+    const o = item as Record<string, unknown>;
+    return {
+      id: String(o.id ?? ''),
+      pickupCode: String(o.pickupCode ?? ''),
+      dishId: o.dishId === 'bowl' ? 'dubai-pancakes' : String(o.dishId ?? ''),
+      name: o.name === 'Loaded Power Bowl' ? 'Dubai Chocolate Pancakes' : String(o.name ?? ''),
+      isTrend: Boolean(o.isTrend),
+      campus: (o.campus as CampusId) ?? 'Politecnico – Leonardo',
+      status: (o.status as OrderStatus) ?? 'ritirato',
+      usedCredit: Boolean(o.usedCredit),
+      usedPrimaFilaPromo: Boolean(o.usedPrimaFilaPromo),
+      paymentMethod:
+        o.paymentMethod === 'break_pass'
+          ? 'pass_sessione'
+          : ((o.paymentMethod as PaymentMethod) ?? 'card_demo'),
+      price: typeof o.price === 'number' ? o.price : 6.9,
+      createdAt: typeof o.createdAt === 'number' ? o.createdAt : Date.now(),
+      expiry: typeof o.expiry === 'number' ? o.expiry : Date.now(),
+      reservationMinutes:
+        typeof o.reservationMinutes === 'number'
+          ? o.reservationMinutes
+          : STANDARD_RESERVATION_MINUTES,
+      completedAt: typeof o.completedAt === 'number' ? o.completedAt : undefined,
+    };
+  });
+
+  const legacyPassActive = Boolean(parsed.pass);
+  const legacyCredits = typeof parsed.credits === 'number' ? parsed.credits : 0;
+  const migratedCredits = legacyPassActive
+    ? Math.min(PASS_SESSIONE_CREDITS, Math.max(0, legacyCredits))
+    : Math.min(PASS_SESSIONE_CREDITS, Math.max(0, legacyCredits));
+
+  let passStatus: PassSessioneStatus = 'Non attivo';
+  if (typeof parsed.passStatus === 'string') {
+    passStatus = parsed.passStatus as PassSessioneStatus;
+  } else if (legacyPassActive) {
+    passStatus = migratedCredits === 0 ? 'Esaurito' : 'Attivo';
+  }
+
+  const passPurchasedAt =
+    typeof parsed.passPurchasedAt === 'string'
+      ? parsed.passPurchasedAt
+      : legacyPassActive
+      ? migratedCrm.demoDate
+      : null;
+
+  const passExpiresAt =
+    typeof parsed.passExpiresAt === 'string'
+      ? parsed.passExpiresAt
+      : passPurchasedAt
+      ? addDaysIso(passPurchasedAt, PASS_SESSIONE_VALIDITY_DAYS)
+      : null;
+
+  const passPurchasesCount =
+    typeof parsed.passPurchasesCount === 'number'
+      ? parsed.passPurchasesCount
+      : legacyPassActive
+      ? 1
+      : 0;
+
+  return {
+    ...base,
+    lead: Boolean(parsed.lead),
+    leadCampus: parsed.leadCampus as CampusId | undefined,
+    leadJoinedAt: typeof parsed.leadJoinedAt === 'string' ? parsed.leadJoinedAt : undefined,
+    fasciaEta: (parsed.fasciaEta as AgeBracket) ?? '18-24',
+    tipoDiFrequentazione: (parsed.tipoDiFrequentazione as AttendanceType) ?? 'Laurea',
+    primaFilaRedeemed: Boolean(parsed.primaFilaRedeemed),
+    campus: (parsed.campus as CampusId) ?? 'Politecnico – Leonardo',
+    order: migratedOrder,
+    orderHistory: migratedHistory,
+    orderSequence: typeof parsed.orderSequence === 'number' ? parsed.orderSequence : 0,
+    purchases: typeof parsed.purchases === 'number' ? parsed.purchases : 0,
+    pass: passStatus === 'Attivo' && migratedCredits > 0,
+    passStatus,
+    credits: migratedCredits,
+    passPurchasedAt,
+    passExpiresAt,
+    passPurchasesCount,
+    stockByCampus: normalizeStockByCampus(
+      parsed.stockByCampus as Partial<Record<CampusId, Record<string, number>>> | undefined,
+      base.stockByCampus
+    ),
+    events: Array.isArray(parsed.events) ? (parsed.events as CrmEvent[]) : [],
+    notifications: Array.isArray(parsed.notifications)
+      ? (parsed.notifications as DemoNotification[])
+      : base.notifications,
+    crm: migratedCrm,
+    schemaVersion: DEMO_SCHEMA_VERSION,
+  };
+}
+
 export function loadStateFromStorage(): DemoState {
   if (typeof window === 'undefined' || !window.localStorage) {
     return createInitialState();
   }
   try {
-    const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
-    if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw) as Partial<DemoState>;
-    if (parsed.schemaVersion !== DEMO_SCHEMA_VERSION) {
-      return createInitialState();
+    const rawV3 = window.localStorage.getItem(DEMO_STORAGE_KEY);
+    if (rawV3) {
+      const parsed = JSON.parse(rawV3) as unknown;
+      return expireReservationIfNeeded(migrateDemoState(parsed));
     }
-    const base = createInitialState();
-    const merged: DemoState = {
-      ...base,
-      ...parsed,
-      schemaVersion: DEMO_SCHEMA_VERSION,
-      stockByCampus: normalizeStockByCampus(parsed.stockByCampus, base.stockByCampus),
-      orderHistory: Array.isArray(parsed.orderHistory) ? parsed.orderHistory : [],
-      events: Array.isArray(parsed.events) ? parsed.events : [],
-      notifications: Array.isArray(parsed.notifications) ? parsed.notifications : base.notifications,
-      crm:
-        parsed.crm &&
-        parsed.crm.schemaVersion === DEMO_SCHEMA_VERSION &&
-        Array.isArray(parsed.crm.contacts) &&
-        parsed.crm.contacts.length >= 20
-          ? {
-              ...base.crm,
-              ...parsed.crm,
-            }
-          : base.crm,
-    };
-    return expireReservationIfNeeded(merged);
+
+    // Non-destructive migration from v2 schema if present
+    const rawV2 = window.localStorage.getItem(LEGACY_DEMO_STORAGE_KEY_V2);
+    if (rawV2) {
+      const parsedV2 = JSON.parse(rawV2) as unknown;
+      const migrated = expireReservationIfNeeded(migrateDemoState(parsedV2));
+      saveStateToStorage(migrated);
+      return migrated;
+    }
+
+    return createInitialState();
   } catch {
     return createInitialState();
   }

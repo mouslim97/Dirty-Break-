@@ -9,14 +9,15 @@ import { PWAInstallBanner } from './components/PWAInstallBanner.tsx';
 import { WebsiteView } from './components/WebsiteView.tsx';
 import { CampusId, Dish } from './data/menuData.ts';
 import { usePWAInstall } from './hooks/usePWAInstall.ts';
+import { AgeBracket, AttendanceType } from './lib/crmModel.ts';
 import {
-  activateBreakPass,
-  cancelBreakPass,
+  activatePassSessione,
   cancelReservation,
   chooseCampus,
   confirmPickup,
   createInitialState,
   DemoState,
+  expirePassSessione,
   expireReservationIfNeeded,
   joinPrimaFila,
   loadStateFromStorage,
@@ -55,7 +56,7 @@ export default function App() {
     saveStateToStorage(state);
   }, [state]);
 
-  // Live 1-second timer for 15-minute reservation countdown and auto-expiry
+  // Live 1-second timer for reservation countdown (15m standard / 30m Pass Sessione) and auto-expiry
   useEffect(() => {
     if (state.order?.status !== 'riservato') return;
     const interval = window.setInterval(() => {
@@ -111,8 +112,12 @@ export default function App() {
     }
   };
 
-  const handleJoinPrimaFila = (campus: CampusId) => {
-    setState((prev) => joinPrimaFila(prev, campus));
+  const handleJoinPrimaFila = (
+    campus: CampusId,
+    fasciaEta: AgeBracket = state.fasciaEta,
+    tipoDiFrequentazione: AttendanceType = state.tipoDiFrequentazione
+  ) => {
+    setState((prev) => joinPrimaFila(prev, campus, fasciaEta, tipoDiFrequentazione));
   };
 
   const handleChooseCampus = (campus: CampusId) => {
@@ -143,11 +148,11 @@ export default function App() {
   };
 
   const handleActivatePass = () => {
-    setState((prev) => activateBreakPass(prev));
+    setState((prev) => activatePassSessione(prev));
   };
 
-  const handleCancelPass = () => {
-    setState((prev) => cancelBreakPass(prev).state);
+  const handleExpirePass = () => {
+    setState((prev) => expirePassSessione(prev));
   };
 
   const handleRestock = () => {
@@ -221,7 +226,7 @@ export default function App() {
             onConfirmPickup={handleConfirmPickup}
             onCancelReservation={handleCancelReservation}
             onActivatePass={handleActivatePass}
-            onCancelPass={handleCancelPass}
+            onExpirePass={handleExpirePass}
             onRestock={handleRestock}
             onMarkAllRead={handleMarkAllRead}
             onNavigateView={handleNavigate}

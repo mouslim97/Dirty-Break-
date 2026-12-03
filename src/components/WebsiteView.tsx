@@ -8,6 +8,7 @@ import {
   MailCheck,
   MapPin,
   ShieldCheck,
+  ShoppingBag,
   Smartphone,
   Sparkles,
   Utensils,
@@ -23,6 +24,7 @@ import {
   TREND_DISH,
 } from '../data/menuData.ts';
 import { CampusId } from '../data/menuData.ts';
+import { AgeBracket, AttendanceType } from '../lib/crmModel.ts';
 import { DemoState, filterDishes, getDishStock } from '../lib/dirtyBreakLogic.ts';
 import { AppTab } from './AppView.tsx';
 
@@ -30,7 +32,11 @@ interface WebsiteViewProps {
   state: DemoState;
   onGoToApp: (tab?: AppTab, dish?: Dish) => void;
   onOpenDish: (dish: Dish) => void;
-  onJoinPrimaFila: (campus: CampusId) => void;
+  onJoinPrimaFila: (
+    campus: CampusId,
+    fasciaEta: AgeBracket,
+    tipoDiFrequentazione: AttendanceType
+  ) => void;
   onScrollToSection: (id: string) => void;
 }
 
@@ -43,13 +49,15 @@ export function WebsiteView({
 }: WebsiteViewProps) {
   const [siteFilter, setSiteFilter] = useState<DietaryFilter>('all');
   const [leadCampus, setLeadCampus] = useState<CampusId>(state.campus);
+  const [leadAgeBracket, setLeadAgeBracket] = useState<AgeBracket>(state.fasciaEta);
+  const [leadAttendance, setLeadAttendance] = useState<AttendanceType>(state.tipoDiFrequentazione);
   const [openFaqId, setOpenFaqId] = useState<string>(FAQ_ITEMS[0].id);
 
   const visibleClassicDishes = filterDishes(CLASSIC_DISHES, siteFilter);
 
   const handlePrimaFilaSubmit = (e: FormEvent) => {
     e.preventDefault();
-    onJoinPrimaFila(leadCampus);
+    onJoinPrimaFila(leadCampus, leadAgeBracket, leadAttendance);
   };
 
   return (
@@ -106,7 +114,7 @@ export function WebsiteView({
               />
             </div>
             <div className="absolute -top-3 -right-1 sm:-right-3 bg-[#C1FF72] text-[#221139] border-3 border-[#221139] rounded-2xl px-3.5 py-2 font-display text-xl sm:text-2xl leading-none tracking-wide rotate-6 shadow-md">
-              HOT &amp; READY!
+              BREAK IN CAMPUS!
             </div>
           </div>
         </div>
@@ -261,7 +269,7 @@ export function WebsiteView({
                 <span>Vedi scheda Trend nell’app</span>
               </button>
               <span className="text-xs text-[#C1FF72] font-semibold">
-                Accesso anticipato 48h con Break Pass (a prezzo pieno)
+                Accesso anticipato 48h con Pass Sessione (non incluso nei 5 crediti, sempre a 8,90 €)
               </span>
             </div>
           </div>
@@ -322,25 +330,31 @@ export function WebsiteView({
           <h2 className="font-display text-4xl sm:text-5xl text-[#221139] leading-none">DAL TAP AL PASTO.</h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {[
             {
               step: '1',
               icon: Smartphone,
-              title: 'Scegli il campus e il piatto',
-              desc: 'Consulta menu e disponibilità simulata nell’app. Puoi riservare il pasto per 15 minuti tra una lezione e l’altra.',
+              title: 'Scegli il tuo pasto',
+              desc: 'Consulta menu, filtri alimentari previsti e disponibilità nell’app. Puoi riservare il pasto per 15 minuti (30 minuti con Pass Sessione).',
             },
             {
               step: '2',
-              icon: Clock,
-              title: 'Acquista e riscalda',
-              desc: 'Il servizio prevede pagamento digitale (o credito Break Pass) e riscaldamento rapido integrato nel distributore.',
+              icon: ShoppingBag,
+              title: 'Acquista o ritira il pasto precedentemente prenotato',
+              desc: 'Paga in digitale o usa 1 credito Pass Sessione e ritira il pasto fresco dal distributore automatico refrigerato.',
             },
             {
               step: '3',
+              icon: Flame,
+              title: 'Riscaldalo in uno dei cinque microonde disponibili',
+              desc: 'Passa alla postazione Heating Station separata con 5 microonde utilizzabili contemporaneamente per ridurre i tempi di attesa.',
+            },
+            {
+              step: '4',
               icon: Utensils,
-              title: 'Ritira e goditi il break',
-              desc: 'Mostra il codice di ritiro al Dirty Break Corner: il pasto viene erogato caldo con posate e tovagliolo.',
+              title: 'Goditi la tua pausa',
+              desc: 'Accomodati sugli sgabelli verde lime dell’area Corner e goditi il tuo break tra una lezione e l’altra.',
             },
           ].map((item) => {
             const Icon = item.icon;
@@ -352,7 +366,7 @@ export function WebsiteView({
                   </span>
                   <Icon className="w-5 h-5 text-[#FF751F]" />
                 </div>
-                <h3 className="text-lg font-extrabold text-[#221139]">{item.title}</h3>
+                <h3 className="text-lg font-extrabold text-[#221139] leading-snug">{item.title}</h3>
                 <p className="text-sm text-[#5F4E70] leading-relaxed">{item.desc}</p>
               </div>
             );
@@ -363,17 +377,17 @@ export function WebsiteView({
       {/* DIRTY BREAK CORNER & CAMPUS */}
       <section id="corner" className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 py-10 scroll-mt-24">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          <div className="lg:col-span-5">
+          <div className="lg:col-span-6">
             <div className="rounded-3xl overflow-hidden border-2 border-[#221139] shadow-[8px_8px_0_#8C52FF] bg-[#221139]">
               <img
-                src="/assets/aistudio/Dirty_Break_corner_c2e361ac.png"
-                alt="Render concettuale del Dirty Break Corner in campus"
+                src="/assets/aistudio/Vibrant_Dirty_Break_Heating_Station_2808b888.png"
+                alt="Dirty Break Corner con distributore automatico refrigerato, postazione Heating Station separata con cinque microonde e sgabelli verde lime con gambe arancioni"
                 className="w-full aspect-[4/3] object-cover"
               />
             </div>
           </div>
 
-          <div className="lg:col-span-7 space-y-5">
+          <div className="lg:col-span-6 space-y-5">
             <span className="inline-block bg-[#8C52FF] text-[#FFF3D6] text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded">
               Il nostro spazio &amp; i campus pilota
             </span>
@@ -381,8 +395,10 @@ export function WebsiteView({
               NON SOLO UN DISTRIBUTORE.
             </h2>
             <p className="text-sm sm:text-base text-[#5F4E70] leading-relaxed">
-              Dirty Break Corner: un punto riconoscibile in campus con distributore intelligente refrigerato, modulo di
-              riscaldamento integrato, schermo touch, grafica neon urban e una piccola area sgabelli per la pausa.
+              Il nuovo Dirty Break Corner unisce un <strong>distributore automatico refrigerato</strong> (senza
+              microonde integrato) e una <strong>postazione Heating Station separata con 5 microonde utilizzabili
+              contemporaneamente</strong> per azzerare le code. Completano lo spazio gli <strong>sgabelli verde lime
+              con gambe arancioni</strong>, le piante e le insegne luminose del brand.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -416,47 +432,56 @@ export function WebsiteView({
         </div>
       </section>
 
-      {/* BREAK PASS */}
+      {/* PASS SESSIONE */}
       <section id="pass" className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 py-12 scroll-mt-24">
         <div className="bg-[#C1FF72] text-[#221139] rounded-[28px] p-7 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center border-2 border-[#221139]">
           <div className="lg:col-span-8 space-y-4">
             <span className="inline-block bg-[#FF751F] text-[#221139] text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded">
-              Break Pass · Abbonamento mensile
+              Pass Sessione · Carnet prepagato 30 giorni
             </span>
-            <h2 className="font-display text-4xl sm:text-5xl leading-none">10 BREAK. UNA SCELTA SMART.</h2>
+            <h2 className="font-display text-4xl sm:text-5xl leading-none">5 BREAK. ZERO RINNOVI.</h2>
             <p className="text-sm sm:text-base font-medium">
-              Pensato per le giornate più lunghe tra laboratori, biblioteche e lezioni in campus.
+              Carnet prepagato una tantum pensato per le settimane di sessione esami, i laboratori e i bootcamp in
+              campus. Nessun abbonamento ricorrente.
             </p>
             <ul className="space-y-2 text-sm sm:text-base font-semibold">
               <li className="flex items-start gap-2">
                 <Check className="w-5 h-5 text-[#221139] shrink-0 mt-0.5" />
-                <span>10 pasti Classic inclusi al mese (gestione crediti in app)</span>
+                <span>5 pasti Classic inclusi (gestione crediti in app, validità 30 giorni dall’attivazione)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="w-5 h-5 text-[#221139] shrink-0 mt-0.5" />
-                <span>Prezzo equivalente di 5,99 € a pasto (risparmio di 9,10 € vs 69,00 €)</span>
+                <span>Prezzo equivalente di 5,98 € a pasto (risparmio di 4,60 € rispetto a 34,50 €)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="w-5 h-5 text-[#221139] shrink-0 mt-0.5" />
-                <span>Accesso anticipato di 48 ore ai piatti Trend mensili, a prezzo pieno (8,90 €)</span>
+                <span>Prenotazione prioritaria di 30 minuti (invece di 15 minuti per gli utenti standard)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="w-5 h-5 text-[#221139] shrink-0 mt-0.5" />
-                <span>Promemoria prima di scadenza e rinnovo; disdetta simulabile in app in qualsiasi momento</span>
+                <span>Accesso anticipato di 48 ore al Trend del mese (non incluso nei 5 crediti, sempre 8,90 €)</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="w-5 h-5 text-[#221139] shrink-0 mt-0.5" />
+                <span>Nessun rinnovo automatico: ricevi avvisi prima della scadenza e riacquisti solo se vuoi</span>
               </li>
             </ul>
           </div>
 
           <div className="lg:col-span-4 bg-[#FFFAF0] border-2 border-[#221139] rounded-2xl p-6 text-center space-y-3 shadow-[6px_6px_0_#221139]">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#5F4E70]">Piano Mensile (Demo)</div>
-            <div className="font-display text-5xl sm:text-6xl leading-none text-[#221139] tabular-nums">59,90 €</div>
-            <div className="text-sm font-semibold text-[#5F4E70]">al mese · 5,99 € / pasto equiv.</div>
+            <div className="text-xs font-bold uppercase tracking-wider text-[#5F4E70]">
+              Carnet Prepagato (Demo)
+            </div>
+            <div className="font-display text-5xl sm:text-6xl leading-none text-[#221139] tabular-nums">29,90 €</div>
+            <div className="text-sm font-semibold text-[#5F4E70]">
+              5 pasti Classic · 5,98 € / pasto equiv. · 30 gg
+            </div>
             <button
               type="button"
               onClick={() => onGoToApp('pass')}
               className="w-full inline-flex items-center justify-center gap-2 bg-[#221139] text-[#FFF3D6] font-extrabold text-sm px-5 py-3.5 rounded-xl shadow-[0_3px_0_#593390] hover:-translate-y-0.5 transition-transform cursor-pointer"
             >
-              <span>Scopri Break Pass nell’app</span>
+              <span>Scopri Pass Sessione nell’app</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -473,14 +498,16 @@ export function WebsiteView({
             <h2 className="font-display text-4xl sm:text-5xl text-[#221139] leading-none">IN PRIMA FILA.</h2>
             <p className="text-sm sm:text-base text-[#221139] leading-relaxed">
               Iscriviti alla lista pre-lancio e ottieni il tuo <strong>primo pasto Classic a metà prezzo: 3,45 €</strong>{' '}
-              nella settimana di apertura (1–7 marzo 2027, data proposta). Il vantaggio si attiva subito anche nella
-              demo interattiva.
+              nella settimana di apertura (1–7 marzo 2027, data proposta). Target principale: fascia{' '}
+              <strong>18–34 anni</strong> che frequenta il campus per <strong>Laurea</strong> o{' '}
+              <strong>Bootcamp</strong>.
             </p>
             <div className="flex items-start gap-2.5 bg-[#FFFAF0] border border-[#E4D8C1] rounded-xl p-4 text-xs sm:text-sm text-[#5F4E70]">
               <ShieldCheck className="w-5 h-5 text-[#8C52FF] shrink-0 mt-0.5" />
               <p>
-                Questa è una dimostrazione universitaria: non è una lista d’attesa reale e non raccoglie email o dati
-                personali. Utilizza il profilo fittizio <strong>STUDENTE-001</strong>.
+                Dimostrazione universitaria privacy-friendly: non raccoglie dati personali o date di nascita reali, ma
+                verifica solo fascia d’età (18–34) e tipo di frequentazione su profilo fittizio{' '}
+                <strong>STUDENTE-001</strong>.
               </p>
             </div>
           </div>
@@ -488,11 +515,11 @@ export function WebsiteView({
           <div className="lg:col-span-6 bg-[#221139] text-[#FFF3D6] rounded-[26px] p-6 sm:p-8 space-y-4">
             <h3 className="font-display text-3xl leading-none">PROVA L’ISCRIZIONE</h3>
             <p className="text-sm text-[#FFF3D6]/85">
-              Profilo test: <strong>STUDENTE-001</strong>. Seleziona il tuo campus per ricevere il coupon simulato da{' '}
-              <strong className="text-[#C1FF72]">3,45 €</strong>.
+              Profilo test: <strong>STUDENTE-001</strong>. Seleziona campus, fascia d’età e frequentazione per ricevere
+              il coupon simulato da <strong className="text-[#C1FF72]">3,45 €</strong>.
             </p>
 
-            <form onSubmit={handlePrimaFilaSubmit} className="space-y-4">
+            <form onSubmit={handlePrimaFilaSubmit} className="space-y-3.5">
               <div>
                 <label htmlFor="leadCampus" className="block text-xs font-bold uppercase tracking-wider text-[#FFF3D6]/80 mb-1.5">
                   Campus di riferimento (simulato)
@@ -502,18 +529,53 @@ export function WebsiteView({
                   value={leadCampus}
                   disabled={state.order?.status === 'riservato'}
                   onChange={(e) => setLeadCampus(e.target.value as CampusId)}
-                  className="w-full px-3.5 py-3 rounded-xl bg-[#FFFAF0] text-[#221139] font-semibold text-sm border border-[#E4D8C1] disabled:opacity-60"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFAF0] text-[#221139] font-semibold text-sm border border-[#E4D8C1] disabled:opacity-60"
                 >
                   <option value="Politecnico – Leonardo">Politecnico – Leonardo</option>
                   <option value="Milano-Bicocca">Milano-Bicocca</option>
                 </select>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="leadAge" className="block text-xs font-bold uppercase tracking-wider text-[#FFF3D6]/80 mb-1.5">
+                    Fascia d’età (18–34 target)
+                  </label>
+                  <select
+                    id="leadAge"
+                    value={leadAgeBracket}
+                    onChange={(e) => setLeadAgeBracket(e.target.value as AgeBracket)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FFFAF0] text-[#221139] font-semibold text-sm border border-[#E4D8C1]"
+                  >
+                    <option value="18-24">18–24 anni (Target)</option>
+                    <option value="25-34">25–34 anni (Target)</option>
+                    <option value="Under 18">Under 18 (Fuori target)</option>
+                    <option value="Over 34">Over 34 (Fuori target)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="leadAttendance" className="block text-xs font-bold uppercase tracking-wider text-[#FFF3D6]/80 mb-1.5">
+                    Tipo di frequentazione
+                  </label>
+                  <select
+                    id="leadAttendance"
+                    value={leadAttendance}
+                    onChange={(e) => setLeadAttendance(e.target.value as AttendanceType)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#FFFAF0] text-[#221139] font-semibold text-sm border border-[#E4D8C1]"
+                  >
+                    <option value="Laurea">Laurea</option>
+                    <option value="Bootcamp">Bootcamp</option>
+                    <option value="Visita occasionale">Visita occasionale</option>
+                  </select>
+                </div>
+              </div>
+
               <button
                 type="submit"
                 className="w-full inline-flex items-center justify-center gap-2 bg-[#FF751F] text-[#221139] font-extrabold text-sm sm:text-base px-5 py-3.5 rounded-xl shadow-[0_3px_0_#C04A07] hover:-translate-y-0.5 transition-transform cursor-pointer"
               >
-                <span>{state.lead ? 'Iscrizione già attiva (Demo)' : 'Simula iscrizione a Prima Fila →'}</span>
+                <span>{state.lead ? 'Aggiorna iscrizione (Demo)' : 'Simula iscrizione a Prima Fila →'}</span>
               </button>
             </form>
 
@@ -527,8 +589,9 @@ export function WebsiteView({
                   <span>Comunicazione di benvenuto simulata</span>
                 </div>
                 <p className="text-xs sm:text-sm text-[#FFF3D6]/90 leading-relaxed">
-                  <strong>Oggetto:</strong> Sei in Prima Fila su {state.leadCampus ?? state.campus}! Il tuo primo
-                  Classic ti aspetta a <strong>3,45 €</strong> invece di 6,90 €.
+                  <strong>Oggetto:</strong> Sei in Prima Fila su {state.leadCampus ?? state.campus} ({state.fasciaEta}{' '}
+                  · {state.tipoDiFrequentazione})! Il tuo primo Classic ti aspetta a <strong>3,45 €</strong> invece di
+                  6,90 €.
                 </p>
                 <button
                   type="button"
@@ -588,8 +651,9 @@ export function WebsiteView({
           <div className="space-y-2 max-w-xl">
             <h2 className="font-display text-4xl sm:text-5xl leading-none">PRONTO PER IL TUO BREAK?</h2>
             <p className="text-sm sm:text-base text-[#FFF3D6]/95">
-              Prova il flusso completo nell’applicazione interattiva: seleziona il campus, riserva per 15 minuti,
-              conferma il ritiro simulato e osserva gli eventi nel CRM.
+              Prova il flusso completo nell’applicazione interattiva: seleziona il campus, riserva (15 min standard o
+              30 min con Pass Sessione), ritira al distributore refrigerato, scalda alla Heating Station e osserva gli
+              eventi nel CRM.
             </p>
           </div>
           <div className="flex flex-wrap gap-3 shrink-0">

@@ -55,6 +55,7 @@ export function CrmContactsTab({
       if (segmentFilter === 'Curious' && cls.segment !== 'Curious') return false;
       if (segmentFilter === 'Hungry' && cls.segment !== 'Hungry') return false;
       if (segmentFilter === 'Loyal' && cls.segment !== 'Loyal') return false;
+      if (segmentFilter === 'ActivePass' && !cls.isActivePassHolder) return false;
       if (segmentFilter === 'FIT' && !cls.isFit) return false;
       if (segmentFilter === 'OutOrInternal' && cls.isFit) return false;
 
@@ -82,7 +83,7 @@ export function CrmContactsTab({
   return (
     <div className="space-y-6">
       {/* Segment Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
         <button
           type="button"
           onClick={() => setSegmentFilter((prev) => (prev === 'FIT' ? 'all' : 'FIT'))}
@@ -97,7 +98,7 @@ export function CrmContactsTab({
           </div>
           <div className="font-display text-4xl mt-0.5 tabular-nums">{summary.segmentCounts.fitTotal}</div>
           <div className="text-[11px] mt-1 opacity-80">
-            Polimi / Bicocca + Triennale / Magistrale / Dottorato
+            Polimi / Bicocca + 18–34 anni + Laurea / Bootcamp
           </div>
         </button>
 
@@ -157,7 +158,27 @@ export function CrmContactsTab({
             {summary.segmentCounts.loyal}
           </div>
           <div className="text-[11px] mt-1 opacity-80">
-            FIT + Classic 30gg &gt;= 5 + Break Pass non attivo/disdetto
+            FIT + Classic 30gg &gt;= 3 + nessun Pass Sessione attivo
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSegmentFilter((prev) => (prev === 'ActivePass' ? 'all' : 'ActivePass'))}
+          className={`text-left rounded-2xl p-4 border-2 transition-colors cursor-pointer ${
+            segmentFilter === 'ActivePass'
+              ? 'bg-[#221139] text-[#C1FF72] border-[#8C52FF]'
+              : 'bg-[#FFFAF0] text-[#221139] border-[#E4D8C1] hover:border-[#8C52FF]'
+          }`}
+        >
+          <div className="text-[11px] font-black uppercase tracking-wider opacity-75">
+            Titolari Pass attivo
+          </div>
+          <div className="font-display text-4xl mt-0.5 tabular-nums" data-testid="seg-active-pass-count">
+            {summary.segmentCounts.activePassHolders}
+          </div>
+          <div className="text-[11px] mt-1 opacity-80">
+            Carnet attivo 5 Classic · esclusi da upsell Pass
           </div>
         </button>
       </div>
@@ -248,6 +269,7 @@ export function CrmContactsTab({
             <option value="Curious">Curious</option>
             <option value="Hungry">Hungry</option>
             <option value="Loyal">Loyal</option>
+            <option value="ActivePass">Titolari Pass Sessione attivo</option>
             <option value="FIT">Tutti i FIT</option>
             <option value="OutOrInternal">Fuori target / Interno</option>
           </select>
@@ -272,12 +294,12 @@ export function CrmContactsTab({
               <thead>
                 <tr className="border-b border-[#E4D8C1] text-[#5F4E70] text-[11px] uppercase tracking-wider bg-[#FFF3D6]/50">
                   <th className="py-2.5 px-3">Contatto</th>
-                  <th className="py-2.5 px-2">Ateneo / Corso</th>
+                  <th className="py-2.5 px-2">Ateneo / Target</th>
                   <th className="py-2.5 px-2">Lifecycle</th>
                   <th className="py-2.5 px-2">Segmento</th>
                   <th className="py-2.5 px-2">Promo 3,45 €</th>
                   <th className="py-2.5 px-2 text-right">Ordini</th>
-                  <th className="py-2.5 px-3">Break Pass</th>
+                  <th className="py-2.5 px-3">Pass Sessione</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4D8C1]/60">
@@ -303,7 +325,7 @@ export function CrmContactsTab({
                       <td className="py-2.5 px-2">
                         <div className="font-semibold text-[#221139]">{c.ateneo}</div>
                         <div className="text-[11px] text-[#5F4E70]">
-                          {c.tipoDiCorso} · {c.canaleDiProvenienza}
+                          {c.fasciaEta} · {c.tipoDiFrequentazione} · {c.canaleDiProvenienza}
                         </div>
                       </td>
                       <td className="py-2.5 px-2">
@@ -324,6 +346,10 @@ export function CrmContactsTab({
                       <td className="py-2.5 px-2">
                         {cls.isInternal ? (
                           <span className="text-[10px] font-bold text-[#5F4E70]">Utente interno</span>
+                        ) : cls.isActivePassHolder ? (
+                          <span className="inline-block text-[10px] font-black px-2 py-0.5 rounded bg-[#221139] text-[#C1FF72]">
+                            Titolare Pass attivo
+                          </span>
                         ) : cls.segment !== 'Nessuno' ? (
                           <span
                             className={`inline-block text-[10px] font-black px-2 py-0.5 rounded ${
@@ -338,7 +364,7 @@ export function CrmContactsTab({
                           </span>
                         ) : (
                           <span className="text-[11px] text-[#5F4E70]">
-                            {cls.isFit ? 'FIT' : 'Fuori campus'}
+                            {cls.isFit ? 'FIT' : 'Fuori target FIT'}
                           </span>
                         )}
                       </td>
@@ -354,9 +380,9 @@ export function CrmContactsTab({
                         {c.numeroAcquisti}
                       </td>
                       <td className="py-2.5 px-3 text-[11px] font-bold text-[#221139]">
-                        {c.statoBreakPass}
-                        {c.statoBreakPass === 'Attivo' && c.pastiResidui !== null
-                          ? ` (${c.pastiResidui} rim.)`
+                        {c.statoPassSessione}
+                        {c.statoPassSessione === 'Attivo' && c.creditiPassSessioneResidui !== null
+                          ? ` (${c.creditiPassSessioneResidui}/5)`
                           : ''}
                       </td>
                     </tr>
@@ -396,15 +422,21 @@ export function CrmContactsTab({
 
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-lg p-2">
-                        <div className="text-[10px] text-[#5F4E70]">Ateneo &amp; Corso</div>
+                        <div className="text-[10px] text-[#5F4E70]">Ateneo &amp; Target</div>
                         <div className="font-bold text-[#221139]">
-                          {selectedContact.ateneo} ({selectedContact.tipoDiCorso})
+                          {selectedContact.ateneo} ({selectedContact.fasciaEta} · {selectedContact.tipoDiFrequentazione})
                         </div>
                       </div>
                       <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-lg p-2">
                         <div className="text-[10px] text-[#5F4E70]">FIT / Segmento</div>
                         <div className="font-bold text-[#221139]">
-                          {cls.isFit ? `Sì · ${cls.segment}` : cls.isInternal ? 'Escluso (Interno)' : 'Fuori campus pilota'}
+                          {cls.isActivePassHolder
+                            ? 'Sì · Titolare Pass attivo'
+                            : cls.isFit
+                            ? `Sì · ${cls.segment}`
+                            : cls.isInternal
+                            ? 'Escluso (Interno)'
+                            : 'Fuori target FIT'}
                         </div>
                       </div>
                       <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-lg p-2">
@@ -428,11 +460,17 @@ export function CrmContactsTab({
                         </div>
                       </div>
                       <div className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-lg p-2">
-                        <div className="text-[10px] text-[#5F4E70]">Break Pass &amp; Rinnovo</div>
+                        <div className="text-[10px] text-[#5F4E70]">Pass Sessione (carnet 30 gg)</div>
                         <div className="font-bold text-[#221139]">
-                          {selectedContact.statoBreakPass}
-                          {selectedContact.dataRinnovoBreakPass
-                            ? ` (${formatItalianDate(selectedContact.dataRinnovoBreakPass)})`
+                          {selectedContact.statoPassSessione}
+                          {selectedContact.creditiPassSessioneResidui !== null
+                            ? ` (${selectedContact.creditiPassSessioneResidui}/5 cred.)`
+                            : ''}
+                          {selectedContact.dataScadenzaPassSessione
+                            ? ` · scad. ${formatItalianDate(selectedContact.dataScadenzaPassSessione)}`
+                            : ''}
+                          {selectedContact.numeroPassSessioneAcquistati > 0
+                            ? ` · ${selectedContact.numeroPassSessioneAcquistati} acq.`
                             : ''}
                         </div>
                       </div>

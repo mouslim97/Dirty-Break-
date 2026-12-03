@@ -1,7 +1,12 @@
 import { useEffect } from 'react';
 import { X, Clock, Flame, MapPin, ShieldAlert, Lock, RotateCcw } from 'lucide-react';
 import { DIETARY_LABELS, Dish } from '../data/menuData.ts';
-import { DemoState, getDishPricing, getDishStock } from '../lib/dirtyBreakLogic.ts';
+import {
+  DemoState,
+  getDishPricing,
+  getDishStock,
+  getReservationMinutes,
+} from '../lib/dirtyBreakLogic.ts';
 
 interface DishModalProps {
   dish: Dish | null;
@@ -36,6 +41,7 @@ export function DishModal({
   const pricing = getDishPricing(state, dish);
   const stock = getDishStock(state, dish.id);
   const hasActiveOrder = state.order?.status === 'riservato';
+  const reservationMinutes = getReservationMinutes(state);
 
   return (
     <div
@@ -127,7 +133,7 @@ export function DishModal({
           </div>
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wide text-[#5F4E70] flex items-center justify-center gap-1">
-              <Clock className="w-3 h-3 text-[#8C52FF]" /> Riscaldam.
+              <Clock className="w-3 h-3 text-[#8C52FF]" /> Microonde
             </div>
             <div className="text-sm font-bold text-[#221139] tabular-nums">~{dish.prepSeconds}s</div>
           </div>
@@ -154,7 +160,10 @@ export function DishModal({
 
         <div className="flex items-center gap-2 text-xs font-semibold text-[#5F4E70] mb-3.5">
           <MapPin className="w-3.5 h-3.5 text-[#FF751F]" />
-          <span>Campus selezionato: {state.campus} · Riserva valida 15 minuti</span>
+          <span>
+            Campus selezionato: {state.campus} · Riserva valida {reservationMinutes} minuti
+            {reservationMinutes === 30 ? ' (prioritaria Pass Sessione)' : ''}
+          </span>
         </div>
 
         {/* Actions */}
@@ -179,7 +188,7 @@ export function DishModal({
               className="flex-1 inline-flex items-center justify-center gap-2 bg-[#8C52FF] text-[#FFF3D6] font-extrabold text-sm px-4 py-3 rounded-xl shadow-[0_3px_0_#30124D] cursor-pointer"
             >
               <Lock className="w-4 h-4" />
-              <span>Attiva Break Pass (demo) per accesso anticipato 48h</span>
+              <span>Attiva Pass Sessione (29,90 €) per accesso anticipato 48h</span>
             </button>
           ) : stock <= 0 ? (
             <button
@@ -196,7 +205,7 @@ export function DishModal({
               onClick={() => onReserve(dish.id)}
               className="flex-1 inline-flex items-center justify-center gap-2 bg-[#FF751F] text-[#221139] font-extrabold text-sm px-4 py-3 rounded-xl shadow-[0_3px_0_#C04A07] hover:-translate-y-0.5 transition-transform cursor-pointer"
             >
-              Riserva il pasto per 15 min
+              Riserva il pasto per {reservationMinutes} min
             </button>
           )}
 

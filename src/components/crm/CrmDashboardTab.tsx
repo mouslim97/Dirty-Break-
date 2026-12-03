@@ -64,16 +64,19 @@ export function CrmDashboardTab({ crm, summary }: CrmDashboardTabProps) {
       note: 'Snapshot al 31/03/2027 (30 gg dal lancio): coorti non ancora mature a 60 gg',
     },
     {
-      title: 'Rinnovo Break Pass',
-      demoValue: 'N/D',
+      title: 'Riacquisto Pass Sessione',
+      demoValue:
+        summary.passRepurchaseRate60d !== null
+          ? `${summary.passRepurchaseRate60d.toFixed(1).replace('.', ',')}% (${summary.passRepurchaseCount60d}/${summary.passMatureCohortCount60d})`
+          : 'N/D',
       realValue: 'N/D',
-      target: '>= 60% (solo abbonamenti in scadenza)',
-      formula: '(Break Pass rinnovati alla scadenza / Totale pass in scadenza nel periodo) × 100',
-      source: 'Gestione Abbonamenti Break Pass',
-      period: 'Ciclo mensile alla data di rinnovo',
-      frequency: 'Mensile',
-      owner: 'CRM & Subscription Lead',
-      note: `Pass attivi: ${summary.activeBreakPasses} (nessuno in scadenza al 31/03/2027)`,
+      target: '>= 50% entro 60 giorni',
+      formula: '(Clienti >= 2 Pass Sessione entro 60 gg dal 1° Pass / Clienti coorte Pass >= 60 gg) × 100',
+      source: 'Archivio acquisti Pass Sessione (carnet 29,90 €)',
+      period: 'Finestra mobile 60 giorni dal 1° Pass Sessione',
+      frequency: 'Mensile a maturazione coorte',
+      owner: 'Retention & CRM Lead',
+      note: `Pass attivi: ${summary.activePassSessioneCount} · Pass acquistati tot.: ${summary.totalPassSessionePurchased} (al 31/03/2027 coorti Pass < 60 gg)`,
     },
   ];
 
@@ -198,6 +201,9 @@ export function CrmDashboardTab({ crm, summary }: CrmDashboardTabProps) {
               </span>
               <span className="bg-[#C1FF72] text-[#221139] px-2.5 py-1 rounded-lg tabular-nums">
                 Loyal: {summary.segmentCounts.loyal}
+              </span>
+              <span className="bg-white text-[#221139] px-2.5 py-1 rounded-lg tabular-nums font-black">
+                Titolari Pass attivo: {summary.segmentCounts.activePassHolders}
               </span>
             </div>
           </div>

@@ -28,7 +28,9 @@ export function CrmDealsTicketsTab({
   onOpenTicket,
   onResolveTicket,
 }: CrmDealsTicketsTabProps) {
-  const [ticketSubject, setTicketSubject] = useState('Mancata erogazione pasto caldo al Corner');
+  const [ticketSubject, setTicketSubject] = useState(
+    'Sportello distributore refrigerato non sbloccato al Corner',
+  );
   const [ticketDesc, setTicketDesc] = useState(
     'Segnalazione demo: sportello bloccato post-pagamento; verifica stato macchina e storno simulato.',
   );
@@ -222,7 +224,7 @@ export function CrmDealsTicketsTab({
                 >
                   <option value="Erogazione distributore">Erogazione distributore</option>
                   <option value="Pagamento / Promo">Pagamento / Promo</option>
-                  <option value="Break Pass">Break Pass</option>
+                  <option value="Pass Sessione">Pass Sessione</option>
                   <option value="Altro">Altro</option>
                 </select>
               </div>

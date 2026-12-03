@@ -23,6 +23,7 @@ import {
   FILTER_OPTIONS,
   TREND_DISH,
 } from '../data/menuData.ts';
+import { formatItalianDate, PASS_SESSIONE_CREDITS } from '../lib/crmModel.ts';
 import {
   DemoState,
   filterDishes,
@@ -30,6 +31,7 @@ import {
   formatEuro,
   getDishPricing,
   getDishStock,
+  getReservationMinutes,
 } from '../lib/dirtyBreakLogic.ts';
 import { MainView } from './Navbar.tsx';
 
@@ -45,7 +47,7 @@ interface AppViewProps {
   onConfirmPickup: () => void;
   onCancelReservation: () => void;
   onActivatePass: () => void;
-  onCancelPass: () => void;
+  onExpirePass: () => void;
   onRestock: () => void;
   onMarkAllRead: () => void;
   onNavigateView: (view: MainView, anchor?: string) => void;
@@ -73,7 +75,7 @@ export function AppView({
   onConfirmPickup,
   onCancelReservation,
   onActivatePass,
-  onCancelPass,
+  onExpirePass,
   onRestock,
   onMarkAllRead,
   onNavigateView,
@@ -89,6 +91,8 @@ export function AppView({
   const unreadCount = state.notifications.filter((n) => !n.read).length;
   const trendPricing = getDishPricing(state, TREND_DISH);
   const trendStock = getDishStock(state, TREND_DISH.id);
+  const reservationMinutes = getReservationMinutes(state);
+  const isPassActive = state.pass && state.passStatus === 'Attivo';
 
   const tabs: { id: AppTab; label: string; icon: typeof UtensilsCrossed; badge?: string | number }[] = [
     { id: 'menu', label: 'Menu', icon: UtensilsCrossed },
@@ -106,9 +110,9 @@ export function AppView({
     },
     {
       id: 'pass',
-      label: 'Break Pass',
+      label: 'Pass Sessione',
       icon: Ticket,
-      badge: state.pass ? `${state.credits}/10` : undefined,
+      badge: isPassActive ? `${state.credits}/${PASS_SESSIONE_CREDITS}` : undefined,
     },
     {
       id: 'notifications',
@@ -131,7 +135,7 @@ export function AppView({
             </span>
             <h2 className="font-display text-4xl sm:text-5xl leading-none">HEY, HUNGRY?</h2>
             <p className="text-sm text-[#FFF3D6]/90 mt-1">
-              {state.campus} • Disponibilità simulata in tempo reale
+              {state.campus} • Disponibilità simulata al distributore refrigerato
             </p>
           </div>
 
@@ -141,9 +145,9 @@ export function AppView({
                 Prima Fila attiva: -50% (3,45 €)
               </div>
             )}
-            {state.pass && (
+            {isPassActive && (
               <div className="bg-[#FF751F] text-[#221139] px-3 py-1.5 rounded-lg tabular-nums">
-                Break Pass: {state.credits}/10 crediti
+                Pass Sessione: {state.credits}/5 · Riserva 30m
               </div>
             )}
           </div>
@@ -187,8 +191,8 @@ export function AppView({
             <div className="flex items-start gap-2.5 bg-[#F2E8FF] border border-[#D5B9FF] rounded-xl p-3.5 text-xs sm:text-sm text-[#221139]">
               <ShieldAlert className="w-4 h-4 text-[#8C52FF] shrink-0 mt-0.5" />
               <p>
-                Disponibilità e immagini simulate. Le categorie alimentari sono requisiti previsti, non certificazioni;
-                allergeni e valori nutrizionali da verificare.
+                Disponibilità simulata al distributore refrigerato (poi riscaldi il piatto in uno dei 5 microonde della
+                Heating Station). Le categorie alimentari sono requisiti previsti, non certificazioni.
               </p>
             </div>
 
@@ -275,7 +279,7 @@ export function AppView({
                           )}
                           <span className="font-black text-base sm:text-lg text-[#221139] tabular-nums">
                             {pricing.usedCredit
-                              ? '1 credito'
+                              ? '1 credito Pass'
                               : pricing.usedPrimaFilaPromo
                               ? '3,45 €'
                               : formatEuro(dish.price)}
@@ -314,8 +318,8 @@ export function AppView({
                 <h3 className="text-lg font-extrabold">{TREND_DISH.name}</h3>
                 <p className="text-xs sm:text-sm text-[#FFF3D6]/85">
                   {trendPricing.trendLocked
-                    ? 'Ricetta mensile ispirata ai social (da definire). Attiva Break Pass per sbloccare l’accesso anticipato di 48 ore.'
-                    : 'Accesso anticipato 48 ore sbloccato grazie al tuo Break Pass! Disponibile a prezzo pieno (8,90 €).'}
+                    ? 'Ricetta mensile ispirata ai social. Acquista Pass Sessione (29,90 €) per sbloccare l’accesso anticipato di 48 ore (piatto Trend acquistabile a 8,90 €).'
+                    : 'Accesso anticipato 48 ore sbloccato grazie al tuo Pass Sessione! Non incluso nei 5 crediti Classic: acquistabile a 8,90 €.'}
                 </p>
                 <div className="pt-1 flex flex-wrap gap-2">
                   {trendPricing.trendLocked ? (
@@ -325,7 +329,7 @@ export function AppView({
                       className="inline-flex items-center gap-1.5 bg-[#C1FF72] text-[#221139] font-extrabold text-xs px-4 py-2 rounded-xl cursor-pointer"
                     >
                       <Lock className="w-3.5 h-3.5" />
-                      <span>Sblocca con Break Pass</span>
+                      <span>Sblocca con Pass Sessione</span>
                     </button>
                   ) : (
                     <button
@@ -351,8 +355,8 @@ export function AppView({
                 <UtensilsCrossed className="w-10 h-10 text-[#8C52FF] mx-auto" />
                 <h3 className="text-xl font-extrabold text-[#221139]">Nessuna prenotazione attiva</h3>
                 <p className="text-sm text-[#5F4E70] max-w-md mx-auto">
-                  Scegli un piatto dal menu per simulare il blocco di 15 minuti nel distributore intelligente del tuo
-                  campus.
+                  Scegli un piatto dal menu per bloccarlo nel distributore refrigerato del tuo campus (
+                  {reservationMinutes} minuti{reservationMinutes === 30 ? ' prioritari con Pass Sessione' : ''}).
                 </p>
                 <button
                   type="button"
@@ -366,7 +370,8 @@ export function AppView({
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="bg-[#C1FF72] text-[#221139] text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded">
-                    Prenotazione attiva
+                    Prenotazione attiva · {state.order.reservationMinutes} min
+                    {state.order.reservationMinutes === 30 ? ' (Prioritaria)' : ''}
                   </span>
                   <span className="text-xs font-bold text-[#5F4E70] flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5 text-[#FF751F]" /> {state.order.campus}
@@ -378,7 +383,7 @@ export function AppView({
                   <p className="text-sm text-[#5F4E70]">
                     Importo simulato:{' '}
                     <strong className="text-[#221139] tabular-nums">
-                      {state.order.usedCredit ? '1 credito Break Pass' : formatEuro(state.order.price)}
+                      {state.order.usedCredit ? '1 credito Pass Sessione' : formatEuro(state.order.price)}
                     </strong>
                     {state.order.usedPrimaFilaPromo && ' (Sconto Prima Fila -50% applicato)'}
                   </p>
@@ -443,8 +448,9 @@ export function AppView({
                 )}
 
                 <div className="bg-[#F2E8FF] border border-[#D5B9FF] rounded-xl p-3.5 text-xs text-[#221139]">
-                  Il prossimo pulsante simula la conferma del pagamento (se dovuto), il riscaldamento al distributore e
-                  il ritiro. Non viene addebitato denaro reale.
+                  Il prossimo pulsante simula pagamento (se dovuto) e ritiro dal distributore refrigerato. Subito dopo
+                  potrai riscaldare il pasto in uno dei <strong>5 microonde della Heating Station</strong>. Nessun
+                  addebito reale.
                 </div>
 
                 <div className="flex flex-wrap gap-3">
@@ -483,7 +489,7 @@ export function AppView({
                 <h3 className="text-2xl font-black text-[#221139]">{state.order.name}</h3>
                 <p className="text-sm text-[#5F4E70]">
                   {state.order.status === 'ritirato'
-                    ? `Buon break! Ritiro confermato (${state.order.pickupCode}) presso ${state.order.campus}. L’ordine è stato salvato nello Storico e nel CRM demo.`
+                    ? `Ritiro confermato (${state.order.pickupCode}) dal distributore refrigerato presso ${state.order.campus}. Ora riscalda il pasto in uno dei 5 microonde della Heating Station e goditi la tua pausa! L’ordine è salvato nello Storico e nel CRM demo.`
                     : 'La prenotazione non è più attiva. La porzione è tornata disponibile nel distributore simulato.'}
                 </p>
                 <div className="flex flex-wrap gap-3 pt-2">
@@ -499,7 +505,7 @@ export function AppView({
                     onClick={() => onChangeTab('pass')}
                     className="bg-[#C1FF72] text-[#221139] font-extrabold text-sm px-5 py-3 rounded-xl shadow-[0_3px_0_#83AD4C] cursor-pointer"
                   >
-                    Scopri Break Pass
+                    Scopri Pass Sessione
                   </button>
                 </div>
               </div>
@@ -566,7 +572,7 @@ export function AppView({
                     </div>
 
                     <div className="text-right font-black text-base text-[#221139] tabular-nums">
-                      {ord.usedCredit ? '1 credito Pass' : formatEuro(ord.price)}
+                      {ord.usedCredit ? '1 credito Pass Sessione' : formatEuro(ord.price)}
                     </div>
                   </div>
                 ))}
@@ -575,31 +581,45 @@ export function AppView({
           </section>
         )}
 
-        {/* TAB: BREAK PASS */}
+        {/* TAB: PASS SESSIONE */}
         {activeTab === 'pass' && (
           <section className="bg-[#FFFAF0] border border-[#E4D8C1] rounded-2xl p-6 space-y-5">
-            {state.pass ? (
+            {isPassActive ? (
               <>
-                <span className="inline-block bg-[#C1FF72] text-[#221139] text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded">
-                  Abbonamento simulato attivo
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-block bg-[#C1FF72] text-[#221139] text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded">
+                    Pass Sessione attivo · Carnet 30 giorni
+                  </span>
+                  <span className="text-xs font-bold text-[#5F4E70]">
+                    Scadenza: <strong>{formatItalianDate(state.passExpiresAt)}</strong> (nessun rinnovo automatico)
+                  </span>
+                </div>
+
                 <div>
                   <div className="font-display text-5xl sm:text-6xl text-[#221139] leading-none tabular-nums">
-                    {state.credits} / 10
+                    {state.credits} / {PASS_SESSIONE_CREDITS}
                   </div>
-                  <p className="text-sm font-semibold text-[#5F4E70] mt-1">Pasti Classic ancora disponibili questo mese</p>
+                  <p className="text-sm font-semibold text-[#5F4E70] mt-1">
+                    Crediti Classic ancora disponibili nei 30 giorni di validità (5,98 € equiv./pasto)
+                  </p>
                 </div>
 
                 <div className="h-3.5 bg-[#E4D8C1] rounded-full overflow-hidden">
                   <div
                     className="h-full bg-[#8C52FF] transition-all duration-300"
-                    style={{ width: `${(state.credits / 10) * 100}%` }}
+                    style={{ width: `${(state.credits / PASS_SESSIONE_CREDITS) * 100}%` }}
                   />
                 </div>
 
-                <div className="bg-[#F2E8FF] border border-[#D5B9FF] rounded-xl p-4 text-sm text-[#221139]">
-                  <strong>Vantaggi attivi:</strong> accesso anticipato ai Trend 48 ore prima a prezzo pieno (8,90 €) e
-                  gestione dei crediti Classic a scadenza mensile.
+                <div className="bg-[#F2E8FF] border border-[#D5B9FF] rounded-xl p-4 text-sm text-[#221139] space-y-1">
+                  <div>
+                    <strong>Benefici attivi:</strong> prenotazione prioritaria di <strong>30 minuti</strong> (invece di
+                    15 min) e accesso anticipato <strong>48 ore</strong> al Trend del mese (acquistabile a 8,90 €).
+                  </div>
+                  <div className="text-xs text-[#5F4E70]">
+                    Carnet prepagato senza rinnovo automatico: riceverai un promemoria prima della scadenza dei crediti
+                    residui.
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap gap-3">
@@ -612,40 +632,54 @@ export function AppView({
                   </button>
                   <button
                     type="button"
-                    disabled={state.order?.status === 'riservato' && state.order.usedCredit}
-                    onClick={onCancelPass}
-                    title={
-                      state.order?.status === 'riservato' && state.order.usedCredit
-                        ? 'Completa o annulla prima la prenotazione con credito'
-                        : undefined
-                    }
-                    className="border-2 border-[#221139] text-[#221139] font-bold text-sm px-5 py-3 rounded-xl hover:bg-[#221139]/5 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                    onClick={onExpirePass}
+                    className="border-2 border-[#221139] text-[#221139] font-bold text-sm px-5 py-3 rounded-xl hover:bg-[#221139]/5 cursor-pointer"
                   >
-                    Simula disdetta
+                    Simula scadenza 30 gg
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <span className="inline-block bg-[#FF751F] text-[#221139] text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded">
-                  Break Pass · 59,90 €/mese
+                <span
+                  className={`inline-block text-xs font-black uppercase tracking-wider px-2.5 py-1 rounded ${
+                    state.passStatus === 'Esaurito' || state.passStatus === 'Scaduto'
+                      ? 'bg-[#221139] text-[#C1FF72]'
+                      : 'bg-[#FF751F] text-[#221139]'
+                  }`}
+                >
+                  {state.passStatus === 'Esaurito'
+                    ? 'Pass Sessione esaurito (0/5 crediti)'
+                    : state.passStatus === 'Scaduto'
+                    ? 'Pass Sessione scaduto dopo 30 gg'
+                    : 'Pass Sessione · Carnet 29,90 €'}
                 </span>
-                <div className="font-display text-5xl text-[#221139] leading-none tabular-nums">59,90 €</div>
+
+                <div className="font-display text-5xl text-[#221139] leading-none tabular-nums">29,90 €</div>
                 <p className="text-sm text-[#5F4E70] leading-relaxed">
-                  10 pasti Classic al mese (<strong className="text-[#221139]">5,99 € per pasto</strong> se utilizzati
-                  tutti). Risparmio di <strong className="text-[#221139]">9,10 €</strong> rispetto a 10 Classic a prezzo
-                  pieno (69,00 €).
+                  Carnet prepagato con <strong className="text-[#221139]">5 pasti Classic</strong> (
+                  <strong className="text-[#221139]">5,98 € a pasto</strong> se utilizzati tutti; risparmio di{' '}
+                  <strong className="text-[#221139]">4,60 €</strong> rispetto a 34,50 €). Valido{' '}
+                  <strong className="text-[#221139]">30 giorni dall’attivazione</strong>, senza rinnovo automatico.
                 </p>
-                <div className="bg-[#F2E8FF] border border-[#D5B9FF] rounded-xl p-4 text-xs sm:text-sm text-[#221139]">
-                  Include l’accesso anticipato di 48 ore ai piatti Trend mensili (a prezzo pieno di 8,90 €). Attivazione
-                  fittizia, nessun rinnovo o pagamento reale.
+                <div className="bg-[#F2E8FF] border border-[#D5B9FF] rounded-xl p-4 text-xs sm:text-sm text-[#221139] space-y-1">
+                  <div>
+                    Include <strong>prenotazione prioritaria 30 minuti</strong> (vs 15 minuti standard) e{' '}
+                    <strong>accesso anticipato 48 ore</strong> al Trend del mese (non incluso nei 5 crediti, sempre a
+                    8,90 €).
+                  </div>
+                  <div className="text-xs text-[#5F4E70]">
+                    Acquisto simulato una tantum: nessun addebito o rinnovo automatico reale.
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={onActivatePass}
                   className="bg-[#FF751F] text-[#221139] font-extrabold text-sm px-6 py-3.5 rounded-xl shadow-[0_3px_0_#C04A07] cursor-pointer"
                 >
-                  Simula attivazione Break Pass
+                  {state.passPurchasesCount > 0
+                    ? 'Acquista nuovo Pass Sessione (29,90 €)'
+                    : 'Simula acquisto Pass Sessione (29,90 €)'}
                 </button>
               </>
             )}
@@ -659,7 +693,8 @@ export function AppView({
               <div>
                 <h3 className="text-xl font-black text-[#221139]">Notifiche dimostrative</h3>
                 <p className="text-xs sm:text-sm text-[#5F4E70]">
-                  Simulazione di email di benvenuto Prima Fila, alert di ritiro e promemoria Break Pass.
+                  Simulazione di email di benvenuto Prima Fila, alert di ritiro/Heating Station e avvisi scadenza Pass
+                  Sessione.
                 </p>
               </div>
               {unreadCount > 0 && (
@@ -710,6 +745,12 @@ export function AppView({
                 <div className="font-bold text-[#221139]">{state.campus}</div>
               </div>
               <div className="bg-white border border-[#E4D8C1] rounded-xl p-3.5">
+                <div className="text-xs text-[#5F4E70]">Target età &amp; frequentazione</div>
+                <div className="font-bold text-[#221139]">
+                  {state.fasciaEta} · {state.tipoDiFrequentazione}
+                </div>
+              </div>
+              <div className="bg-white border border-[#E4D8C1] rounded-xl p-3.5">
                 <div className="text-xs text-[#5F4E70]">Campagna Prima Fila</div>
                 <div className="font-bold text-[#221139]">{state.lead ? 'Iscritto (Demo)' : 'Non iscritto'}</div>
               </div>
@@ -717,17 +758,22 @@ export function AppView({
                 <div className="text-xs text-[#5F4E70]">Pasti ritirati</div>
                 <div className="font-bold text-[#221139] tabular-nums">{state.purchases}</div>
               </div>
-              <div className="bg-white border border-[#E4D8C1] rounded-xl p-3.5">
-                <div className="text-xs text-[#5F4E70]">Break Pass</div>
+              <div className="bg-white border border-[#E4D8C1] rounded-xl p-3.5 sm:col-span-2">
+                <div className="text-xs text-[#5F4E70]">Pass Sessione (29,90 €, 5 Classic, 30 gg)</div>
                 <div className="font-bold text-[#221139] tabular-nums">
-                  {state.pass ? `Attivo (${state.credits}/10 crediti)` : 'Non attivo'}
+                  {state.passStatus}
+                  {isPassActive
+                    ? ` (${state.credits}/5 crediti · scade il ${formatItalianDate(state.passExpiresAt)})`
+                    : state.passPurchasesCount > 0
+                    ? ` (carnet acquistati: ${state.passPurchasesCount})`
+                    : ''}
                 </div>
               </div>
             </div>
 
             <div className="bg-[#F2E8FF] border border-[#D5B9FF] rounded-xl p-3.5 text-xs sm:text-sm text-[#221139]">
-              Non vengono memorizzati dati personali reali. Lo stato della demo è salvato localmente nel browser e può
-              essere azzerato in qualsiasi momento.
+              Non vengono memorizzati dati personali reali (solo fascia d’età 18–34 e tipo di frequentazione su profilo
+              simulato). Lo stato è salvato localmente nel browser e può essere azzerato in qualsiasi momento.
             </div>
 
             <div className="flex flex-wrap gap-3">
@@ -771,7 +817,7 @@ export function AppView({
           <p className="text-xs text-[#5F4E70]">
             {hasActiveOrder
               ? 'Cambio campus bloccato mentre una prenotazione è attiva.'
-              : 'Disponibilità fittizia, nessun collegamento a macchine reali.'}
+              : 'Distributore refrigerato + Heating Station con 5 microonde.'}
           </p>
           <button
             type="button"

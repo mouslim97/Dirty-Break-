@@ -36,9 +36,9 @@ const MARYAM_12_CARDS: AutomationCardSpec[] = [
   },
   {
     id: 2,
-    title: '2. Countdown prenotazione 15m',
+    title: '2. Countdown prenotazione (15m / 30m Pass)',
     trigger: 'Pasto riservato al Corner',
-    action: 'Emette codice ritiro immediato e avvia timer 15 minuti; sblocca slot se scaduto',
+    action: 'Emette codice ritiro al distributore refrigerato (15m standard, 30m prioritaria Pass) + indicazione Heating Station (5 microonde)',
     channelTiming: 'In-app / Push simulata · Istantanea (no attesa 24h)',
     implementedInDemo: true,
     demoNote: 'Dimostrata in AppView e in Eventi & Simulatore',
@@ -55,7 +55,7 @@ const MARYAM_12_CARDS: AutomationCardSpec[] = [
   {
     id: 4,
     title: '4. Feedback / garanzia qualità & ticket',
-    trigger: 'Ritiro completato o anomalia erogazione distributore',
+    trigger: 'Ritiro completato o anomalia sportello distributore',
     action: 'Apre ticket helpdesk tracciato con proposta rimborso/credito simulato',
     channelTiming: 'App + Helpdesk · Entro 24h',
     implementedInDemo: true,
@@ -65,28 +65,28 @@ const MARYAM_12_CARDS: AutomationCardSpec[] = [
     id: 5,
     title: '5. Drop mensile — Korean BBQ Loaded Fries',
     trigger: 'Lancio ricetta Trend del mese (8,90 €)',
-    action: 'Accesso anticipato 48h agli abbonati Break Pass attivi, poi lancio generale',
+    action: 'Accesso anticipato 48h ai soli titolari Pass Sessione attivo (Trend 8,90 € a parte, non incluso nei 5 crediti)',
     channelTiming: 'Push / Email · 48h prima del drop',
-    implementedInDemo: false,
-    demoNote: 'Progettata, non implementata (nessun invio reale)',
+    implementedInDemo: true,
+    demoNote: 'Dimostrata su AppView (sblocco Trend solo con Pass attivo)',
   },
   {
     id: 6,
-    title: '6. Conversione Break Pass (5+ Classic / 30 gg)',
-    trigger: 'Cliente FIT con >= 5 acquisti Classic in 30 gg e Pass non attivo',
-    action: 'Classifica nel segmento Loyal e propone Break Pass 59,90 €/mese (10 pasti)',
-    channelTiming: 'App card / Email · Al raggiungimento 5° pasto Classic',
+    title: '6. Proposta Pass Sessione (3+ Classic o esami)',
+    trigger: 'FIT senza Pass attivo con >= 3 Classic in 30 gg oppure >= 2 ordini serali con sessione esami <= 14 gg',
+    action: 'Classifica nel segmento Loyal (>= 3 Classic) e propone carnet 29,90 € (5 Classic, 5,98 €/pasto, 30 gg, no rinnovo automatico)',
+    channelTiming: 'App card / Email · Esclusi sempre titolari Pass attivi',
     implementedInDemo: true,
-    demoNote: 'Dimostrata su segmento Loyal (es. Luca Ferraro)',
+    demoNote: 'Dimostrata su Loyal (Luca Ferraro, Sara Galli) senza toccare chi ha Pass attivo',
   },
   {
     id: 7,
-    title: '7. Ciclo abbonamento / rinnovo Break Pass',
-    trigger: 'Data rinnovo a -3 giorni o esaurimento crediti mensili',
-    action: 'Riepilogo pasti residui e promemoria rinnovo mensile senza sorprese',
-    channelTiming: 'In-app / Email · 72h prima del rinnovo',
-    implementedInDemo: false,
-    demoNote: 'Progettata, non implementata',
+    title: '7. Ciclo Pass Sessione (no rinnovo automatico)',
+    trigger: 'Acquisto carnet, promemoria giorno 20 (>= 2 crediti), -3 gg dalla scadenza, esaurimento 5/5 o scadenza 30 gg',
+    action: 'Conferma benefici (30m + Trend 48h), avvisi pre-scadenza senza rinnovo automatico e invito riacquisto a fine carnet',
+    channelTiming: 'In-app / Email · Nessun addebito automatico',
+    implementedInDemo: true,
+    demoNote: 'Dimostrata: acquisto, consumo 5/5 (Esaurito), scadenza 30 gg e riacquisto',
   },
   {
     id: 8,
@@ -110,7 +110,7 @@ const MARYAM_12_CARDS: AutomationCardSpec[] = [
     id: 10,
     title: '10. Partnership campus & associazioni B2B',
     trigger: 'Deal B2B in fase Incontro / Sopralluogo',
-    action: 'Checklist sopralluogo tecnico e follow-up referenti studenteschi/ateneo',
+    action: 'Checklist sopralluogo tecnico (distributore + 5 microonde) e follow-up referenti ateneo',
     channelTiming: 'CRM B2B · Cadenzato su pipeline',
     implementedInDemo: false,
     demoNote: 'Progettata, non implementata (pipeline B2B tracciata separatamente)',
@@ -128,7 +128,7 @@ const MARYAM_12_CARDS: AutomationCardSpec[] = [
     id: 12,
     title: '12. Nudge serale / pausa studio',
     trigger: 'Sessione studio serale o pre-esame in campus pilota',
-    action: 'Promemoria rapido piatti pronti caldi in 2 minuti senza uscire dall’edificio',
+    action: 'Promemoria rapido piatti dal distributore refrigerato da scaldare in ~2 minuti nei 5 microonde simultanei',
     channelTiming: 'Push · Fascia 19:30 / sessioni esame',
     implementedInDemo: false,
     demoNote: 'Progettata, non implementata',
@@ -145,25 +145,26 @@ function evaluateCaseOutcome(contact: CrmContact | undefined, fallbackLabel: str
   }
   const cls = classifyContact(contact);
   let score = 0;
-  if (cls.isPilotCampus) score += 30;
-  if (cls.isStudentCourse) score += 15;
+  if (cls.isPilotCampus) score += 25;
+  if (cls.isTargetAge) score += 10;
+  if (cls.isTargetAttendance) score += 10;
   if (contact.iscrittoPrimaFila) score += 15;
   if (contact.contenutiVisti.length > 0) score += 10;
   if (contact.appAttivata) score += 15;
   if (contact.codiceMetaPrezzoAttivato) score += 15;
 
-  if (!cls.isPilotCampus) {
+  if (!cls.isFit) {
     return {
       statusLabel: 'Attesa fuori target',
       score,
-      summary: `Ateneo ${contact.ateneo} fuori dai campus pilota: escluso da offerte attive finché non apre il Corner.`,
+      summary: `Fuori FIT (${contact.ateneo}, ${contact.fasciaEta}, ${contact.tipoDiFrequentazione}): escluso da campagne attive nei campus pilota.`,
     };
   }
   if (contact.codiceMetaPrezzoAttivato && contact.appAttivata && contact.numeroAcquisti === 0) {
     return {
       statusLabel: 'Offerta eleggibile',
       score,
-      summary: `Segmento Hungry · App attiva e codice -50% attivato: pronto per promo 3,45 € (finestra 1–7/03).`,
+      summary: `Segmento Hungry · FIT (${contact.fasciaEta}, ${contact.tipoDiFrequentazione}) + app attiva e codice -50%: pronto per promo 3,45 € (01–07/03).`,
     };
   }
   return {
@@ -189,8 +190,8 @@ export function CrmAutomationTab({ crm }: CrmAutomationTabProps) {
       badge: 'Caso A · Nurturing',
       name: francesca ? `${francesca.firstName} ${francesca.lastName}` : 'Francesca Ricci',
       meta: francesca
-        ? `${francesca.ateneo} · ${francesca.tipoDiCorso} · ${francesca.lifecycleStage}`
-        : 'Bicocca · Magistrale · MQL',
+        ? `${francesca.ateneo} · ${francesca.fasciaEta} · ${francesca.tipoDiFrequentazione} · ${francesca.lifecycleStage}`
+        : 'Bicocca · 25-34 · Laurea · MQL',
       evalResult: evaluateCaseOutcome(francesca, 'Nurturing'),
       accentClass: 'bg-[#F2E8FF] border-[#8C52FF]',
     },
@@ -198,8 +199,8 @@ export function CrmAutomationTab({ crm }: CrmAutomationTabProps) {
       badge: 'Caso B · Offerta eleggibile',
       name: marco ? `${marco.firstName} ${marco.lastName}` : 'Marco Rinaldi',
       meta: marco
-        ? `${marco.ateneo} · ${marco.tipoDiCorso} · ${marco.lifecycleStage}`
-        : 'Politecnico · Triennale · SQL',
+        ? `${marco.ateneo} · ${marco.fasciaEta} · ${marco.tipoDiFrequentazione} · ${marco.lifecycleStage}`
+        : 'Politecnico · 18-24 · Laurea · SQL',
       evalResult: evaluateCaseOutcome(marco, 'Offerta eleggibile'),
       accentClass: 'bg-[#FFF3D6] border-[#FF751F]',
     },
@@ -207,8 +208,8 @@ export function CrmAutomationTab({ crm }: CrmAutomationTabProps) {
       badge: 'Caso C · Attesa fuori target',
       name: lorenzo ? `${lorenzo.firstName} ${lorenzo.lastName}` : 'Lorenzo Marino',
       meta: lorenzo
-        ? `${lorenzo.ateneo} · ${lorenzo.tipoDiCorso} · ${lorenzo.lifecycleStage}`
-        : 'Bocconi · Magistrale · Lead',
+        ? `${lorenzo.ateneo} · ${lorenzo.fasciaEta} · ${lorenzo.tipoDiFrequentazione} · ${lorenzo.lifecycleStage}`
+        : 'Bocconi · 25-34 · Laurea · Lead',
       evalResult: evaluateCaseOutcome(lorenzo, 'Attesa fuori target'),
       accentClass: 'bg-white border-[#E4D8C1]',
     },
@@ -267,7 +268,7 @@ export function CrmAutomationTab({ crm }: CrmAutomationTabProps) {
             {[
               {
                 key: 'service' as const,
-                label: 'Servizio & ritiro 15m (necessario per codice distributore)',
+                label: 'Servizio & ritiro (15m / 30m Pass Sessione per codice distributore)',
               },
               {
                 key: 'primaFilaPromo' as const,
@@ -306,7 +307,7 @@ export function CrmAutomationTab({ crm }: CrmAutomationTabProps) {
               <span>Lead Scoring Teorico — 3 Casi di Studio</span>
             </h3>
             <p className="text-xs text-[#5F4E70]">
-              Punteggio deterministico basato su FIT campus (Polimi/Bicocca + corso), Prima Fila, contenuti, app e codice attivato. Nessun modello IA attivo.
+              Punteggio deterministico basato su FIT (Polimi/Bicocca + 18–34 anni + Laurea/Bootcamp), Prima Fila, contenuti, app e codice attivato. Nessun modello IA attivo.
             </p>
           </div>
           <span className="text-[11px] font-black bg-[#FFF3D6] border border-[#E4D8C1] px-2.5 py-1 rounded-lg text-[#221139]">

@@ -71,7 +71,7 @@ export function Navbar({
               onClick={() => handleLink('site', 'pass')}
               className="px-3 py-2 text-sm font-bold text-[#5F4E70] hover:text-[#221139] transition-colors cursor-pointer whitespace-nowrap shrink-0 border-b-2 border-transparent"
             >
-              Break Pass
+              Pass Sessione
             </button>
             <button
               type="button"
@@ -168,7 +168,7 @@ export function Navbar({
               onClick={() => handleLink('site', 'pass')}
               className="w-full text-left px-3 py-2.5 rounded-lg font-bold text-sm text-[#221139]"
             >
-              Break Pass
+              Pass Sessione
             </button>
             <button
               type="button"

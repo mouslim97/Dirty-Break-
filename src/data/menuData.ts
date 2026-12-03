@@ -37,7 +37,7 @@ export interface SeededLead {
   id: string;
   alias: string;
   campus: CampusId;
-  stage: 'Scoperta' | 'Contatto' | 'Interesse' | 'Cliente' | 'Abbonato';
+  stage: 'Scoperta' | 'Contatto' | 'Interesse' | 'Cliente' | 'Pass Sessione';
   purchases: number;
   hasPass: boolean;
   joinedAt: string;
@@ -180,9 +180,9 @@ export const INITIAL_STOCK_BY_CAMPUS: Record<CampusId, Record<string, number>> =
 export const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'riserva',
-    question: 'Come funziona la prenotazione di 15 minuti in app?',
+    question: 'Come funziona la prenotazione e il riscaldamento al Corner?',
     answer:
-      'Scegli il campus e il piatto desiderato: il distributore intelligente blocca virtualmente la porzione per 15 minuti con un codice ritiro dimostrativo. Se non completi il ritiro entro il countdown, la porzione torna disponibile.',
+      'Scegli il campus e il piatto desiderato: il distributore refrigerato blocca virtualmente la porzione per 15 minuti (30 minuti con prenotazione prioritaria per chi ha Pass Sessione attivo). Ritiri il pasto al distributore con il codice dimostrativo e poi lo riscaldi in uno dei cinque microonde della Heating Station separata, evitando file.',
   },
   {
     id: 'inclusivita',
@@ -191,22 +191,22 @@ export const FAQ_ITEMS: FaqItem[] = [
       'No: questo è un prototipo universitario. Le etichette indicano i requisiti di progetto previsti (fornitori halal, controllo contaminazioni e ingredienti vegetariani) che dovranno essere verificati e certificati con il produttore prima del lancio reale.',
   },
   {
-    id: 'break-pass',
-    question: 'Cosa include Break Pass e come si usa?',
+    id: 'pass-sessione',
+    question: 'Cosa include Pass Sessione e come si usa?',
     answer:
-      'Break Pass costa 59,90 € al mese (simulati) e include 10 crediti mensili per piatti Classic (5,99 € a pasto se usati tutti), oltre all’accesso anticipato di 48 ore ai piatti Trend mensili a prezzo pieno (8,90 €). Puoi simulare la disdetta in qualsiasi momento.',
+      'Pass Sessione è un carnet prepagato da 29,90 € (simulati) con 5 crediti per piatti Classic (5,98 € a pasto se usati tutti; risparmio di 4,60 € rispetto a 34,50 €), valido 30 giorni dall’attivazione senza rinnovo automatico. Include prenotazione prioritaria di 30 minuti (invece di 15 min) e accesso anticipato di 48 ore al Trend del mese, acquistabile separatamente a 8,90 €. Quando termini i crediti o scade la validità puoi acquistare un nuovo carnet.',
   },
   {
     id: 'prima-fila',
     question: 'Come funziona la campagna Prima Fila a 3,45 €?',
     answer:
-      'Iscrivendoti alla lista pre-lancio dimostrativa con il profilo test STUDENTE-001 attivi subito lo sconto del 50% sul primo pasto Classic (3,45 € invece di 6,90 €) e ricevi una comunicazione di benvenuto simulata nell’app.',
+      'Iscrivendoti alla lista pre-lancio dimostrativa con il profilo test STUDENTE-001 (target 18–34 anni, Laurea o Bootcamp) attivi subito lo sconto del 50% sul primo pasto Classic (3,45 € invece di 6,90 €) e ricevi una comunicazione di benvenuto simulata nell’app.',
   },
   {
     id: 'privacy',
     question: 'Vengono raccolti dati personali o effettuati pagamenti reali?',
     answer:
-      'Assolutamente no. L’intera esperienza salva lo stato solo in locale nel tuo browser (localStorage), usa un profilo fittizio e può essere azzerata in un clic tramite "Azzera demo".',
+      'Assolutamente no. L’intera esperienza salva lo stato solo in locale nel tuo browser (localStorage), usa un profilo fittizio (fascia d’età e tipo di frequentazione senza dati superflui) e può essere azzerata in un clic tramite "Azzera demo".',
   },
 ];
 
@@ -215,7 +215,7 @@ export const SEEDED_CRM_COHORT: SeededLead[] = [
     id: 'STUDENTE-104',
     alias: 'M. Rossi (Demo)',
     campus: 'Politecnico – Leonardo',
-    stage: 'Abbonato',
+    stage: 'Pass Sessione',
     purchases: 4,
     hasPass: true,
     joinedAt: '2026-12-01T09:15:00.000Z',
@@ -251,7 +251,7 @@ export const SEEDED_CRM_COHORT: SeededLead[] = [
     id: 'STUDENTE-142',
     alias: 'L. Ferrari (Demo)',
     campus: 'Politecnico – Leonardo',
-    stage: 'Abbonato',
+    stage: 'Pass Sessione',
     purchases: 6,
     hasPass: true,
     joinedAt: '2026-12-02T12:10:00.000Z',

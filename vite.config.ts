@@ -50,7 +50,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'dirty-break-pwa-v3',
+          cacheId: 'dirty-break-pwa-v4',
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
           globIgnores: [
             'assets/aistudio/a_*',

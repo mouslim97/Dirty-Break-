@@ -7,7 +7,11 @@ export type LifecycleStage =
   | 'Customer'
   | 'Other';
 
-export type BreakPassStatus = 'Non attivo' | 'Attivo' | 'Disdetto';
+export type AgeBracket = '18-24' | '25-34' | 'Under 18' | 'Over 34' | 'Non applicabile';
+
+export type AttendanceType = 'Laurea' | 'Bootcamp' | 'Visita occasionale';
+
+export type PassSessioneStatus = 'Non attivo' | 'Attivo' | 'Esaurito' | 'Scaduto';
 
 export type ContactSegment = 'Curious' | 'Hungry' | 'Loyal' | 'Nessuno';
 
@@ -18,6 +22,30 @@ export type DealStage =
   | 'Proposta inviata'
   | 'Accordo firmato'
   | 'Non interessato';
+
+export const PASS_SESSIONE_PRICE = 29.9;
+export const PASS_SESSIONE_CREDITS = 5;
+export const PASS_SESSIONE_EQUIV_PRICE = 5.98;
+export const PASS_SESSIONE_SAVINGS = 4.6;
+export const PASS_SESSIONE_VALIDITY_DAYS = 30;
+export const STANDARD_RESERVATION_MINUTES = 15;
+export const PASS_RESERVATION_MINUTES = 30;
+
+export const AGE_BRACKETS: readonly AgeBracket[] = [
+  '18-24',
+  '25-34',
+  'Under 18',
+  'Over 34',
+  'Non applicabile',
+];
+export const TARGET_AGE_BRACKETS: readonly AgeBracket[] = ['18-24', '25-34'];
+
+export const ATTENDANCE_TYPES: readonly AttendanceType[] = [
+  'Laurea',
+  'Bootcamp',
+  'Visita occasionale',
+];
+export const FIT_ATTENDANCE_TYPES: readonly AttendanceType[] = ['Laurea', 'Bootcamp'];
 
 export interface ActiveReservationInfo {
   id: string;
@@ -30,6 +58,7 @@ export interface ActiveReservationInfo {
   pickupCode: string;
   demoDate: string;
   expiresAtMs: number;
+  reservationMinutes: number;
 }
 
 export interface CrmContact {
@@ -40,7 +69,8 @@ export interface CrmContact {
   firstName: string;
   lastName: string;
   ateneo: string;
-  tipoDiCorso: string;
+  fasciaEta: AgeBracket;
+  tipoDiFrequentazione: AttendanceType;
   canaleDiProvenienza: string;
   codiceMetaPrezzoAttivato: boolean;
   numeroAcquisti: number;
@@ -54,9 +84,15 @@ export interface CrmContact {
   dataSecondoAcquisto: string | null;
   dataUltimoAcquisto: string | null;
   acquistiClassic30Giorni: number;
-  statoBreakPass: BreakPassStatus;
-  pastiResidui: number | null;
-  dataRinnovoBreakPass: string | null;
+  statoPassSessione: PassSessioneStatus;
+  creditiPassSessioneResidui: number | null;
+  dataAcquistoPassSessione: string | null;
+  dataScadenzaPassSessione: string | null;
+  numeroPassSessioneAcquistati: number;
+  dataUltimoAcquistoPassSessione: string | null;
+  riacquistoPassEntro60Giorni: boolean;
+  acquistiSerali?: number;
+  giorniProssimaSessioneEsami?: number | null;
   recordDemo: boolean;
   /** Distinzione snapshot 31/03/2027 vs record creati in sessione demo */
   isSnapshotSeed: boolean;
@@ -80,7 +116,7 @@ export interface SimulatedOrderRecord {
   category: 'Classic' | 'Trend';
   pricePaid: number;
   usedPromo: boolean;
-  usedBreakPassCredit: boolean;
+  usedPassSessioneCredit: boolean;
   status: 'pagato_e_ritirato' | 'rimborsato';
   demoDate: string;
   createdAtIso: string;
@@ -115,7 +151,7 @@ export interface SupportTicket {
   campus: string;
   contactId: string;
   contactLabel: string;
-  category: 'Erogazione distributore' | 'Pagamento / Promo' | 'Break Pass' | 'Altro';
+  category: 'Erogazione distributore' | 'Pagamento / Promo' | 'Pass Sessione' | 'Altro';
   status: 'Aperto' | 'Risolto';
   createdAt: string;
   resolvedAt?: string;
@@ -134,8 +170,9 @@ export interface CrmSimEvent {
     | 'order_paid'
     | 'order_collected'
     | 'order_refunded'
-    | 'break_pass_activated'
-    | 'break_pass_cancelled'
+    | 'pass_sessione_purchased'
+    | 'pass_sessione_expired'
+    | 'pass_sessione_reminder'
     | 'ticket_opened'
     | 'ticket_resolved';
   contactId: string;
@@ -165,8 +202,6 @@ export const PILOT_CAMPUSES = [
   'Universita di Milano-Bicocca',
 ] as const;
 
-export const STUDENT_COURSES = ['Triennale', 'Magistrale', 'Dottorato'] as const;
-
 export const DEAL_STAGES: { stage: DealStage; probability: number; criteria: string }[] = [
   {
     stage: 'Primo contatto',
@@ -181,7 +216,7 @@ export const DEAL_STAGES: { stage: DealStage; probability: number; criteria: str
   {
     stage: 'Sopralluogo',
     probability: 40,
-    criteria: 'Verifica tecnica presa elettrica, metratura, flussi studenti e connettività.',
+    criteria: 'Verifica tecnica presa elettrica, metratura per distributore + Heating Station, flussi e connettività.',
   },
   {
     stage: 'Proposta inviata',
@@ -191,7 +226,7 @@ export const DEAL_STAGES: { stage: DealStage; probability: number; criteria: str
   {
     stage: 'Accordo firmato',
     probability: 100,
-    criteria: 'Contratto sottoscritto e pianificazione installazione distributore intelligente.',
+    criteria: 'Contratto sottoscritto e pianificazione installazione Corner.',
   },
   {
     stage: 'Non interessato',
@@ -200,6 +235,7 @@ export const DEAL_STAGES: { stage: DealStage; probability: number; criteria: str
   },
 ];
 
+export const CRM_SCHEMA_VERSION = 3;
 export const SNAPSHOT_DATE_ISO = '2027-03-31';
 export const DEFAULT_DEMO_DATE_ISO = '2027-03-03';
 export const LAUNCH_START_ISO = '2027-03-01';
@@ -215,6 +251,22 @@ export function formatItalianDate(iso: string | null | undefined): string {
   return `${d.padStart(2, '0')}/${m.padStart(2, '0')}/${y}`;
 }
 
+export function addDaysIso(baseIso: string, days: number): string {
+  const clean = baseIso.trim().slice(0, 10);
+  const baseDate = new Date(`${clean}T12:00:00.000Z`);
+  if (Number.isNaN(baseDate.getTime())) return baseIso;
+  baseDate.setUTCDate(baseDate.getUTCDate() + days);
+  return baseDate.toISOString().slice(0, 10);
+}
+
+export function diffDaysIso(fromIso: string | null | undefined, toIso: string | null | undefined): number | null {
+  if (!fromIso || !toIso) return null;
+  const fromDate = new Date(`${fromIso.trim().slice(0, 10)}T12:00:00.000Z`);
+  const toDate = new Date(`${toIso.trim().slice(0, 10)}T12:00:00.000Z`);
+  if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) return null;
+  return Math.round((toDate.getTime() - fromDate.getTime()) / (24 * 60 * 60 * 1000));
+}
+
 export function normalizeCampusName(value: string): string {
   const cleaned = value.trim();
   if (cleaned === 'Politecnico – Leonardo') return 'Politecnico - Leonardo';
@@ -222,6 +274,10 @@ export function normalizeCampusName(value: string): string {
     return 'Universita di Milano-Bicocca';
   }
   return cleaned;
+}
+
+export function isTargetAge(age: AgeBracket): boolean {
+  return (TARGET_AGE_BRACKETS as readonly AgeBracket[]).includes(age);
 }
 
 export function isWithinLaunchPromoWindow(demoDateIso: string): boolean {
@@ -255,6 +311,31 @@ export function parseViewedContents(raw: string | undefined): string[] {
     .filter(Boolean);
 }
 
+function normalizeAgeBracket(raw: string | undefined): AgeBracket {
+  const cleaned = (raw ?? '').trim();
+  if ((AGE_BRACKETS as readonly string[]).includes(cleaned)) {
+    return cleaned as AgeBracket;
+  }
+  return '18-24';
+}
+
+function normalizeAttendanceType(raw: string | undefined): AttendanceType {
+  const cleaned = (raw ?? '').trim();
+  if (cleaned === 'Bootcamp') return 'Bootcamp';
+  if (cleaned === 'Visita occasionale' || cleaned === 'Personale o altro') {
+    return 'Visita occasionale';
+  }
+  return 'Laurea';
+}
+
+function normalizePassSessioneStatus(raw: string | undefined): PassSessioneStatus {
+  const cleaned = (raw ?? '').trim();
+  if (cleaned === 'Attivo') return 'Attivo';
+  if (cleaned === 'Esaurito') return 'Esaurito';
+  if (cleaned === 'Scaduto' || cleaned === 'Disdetto') return 'Scaduto';
+  return 'Non attivo';
+}
+
 export function parseContactsCsv(csvText: string = CONTACTS_CSV_RAW): CrmContact[] {
   const normalized = csvText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
   const lines = normalized.split('\n').filter((line) => line.trim().length > 0);
@@ -264,15 +345,8 @@ export function parseContactsCsv(csvText: string = CONTACTS_CSV_RAW): CrmContact
   return dataLines.map((line, idx) => {
     const cols = line.split(',').map((c) => c.trim());
     const email = (cols[2] ?? `demo${idx + 1}@example.invalid`).toLowerCase();
-    const passStatusRaw = cols[18] ?? 'Non attivo';
-    const statoBreakPass: BreakPassStatus =
-      passStatusRaw === 'Attivo'
-        ? 'Attivo'
-        : passStatusRaw === 'Disdetto'
-        ? 'Disdetto'
-        : 'Non attivo';
 
-    const stageRaw = cols[9] ?? 'Lead';
+    const stageRaw = cols[10] ?? 'Lead';
     const lifecycleStage: LifecycleStage =
       stageRaw === 'Customer' ||
       stageRaw === 'Sales Qualified Lead' ||
@@ -288,24 +362,31 @@ export function parseContactsCsv(csvText: string = CONTACTS_CSV_RAW): CrmContact
       firstName: cols[0] ?? '',
       lastName: cols[1] ?? '',
       ateneo: cols[3] ?? 'Altro',
-      tipoDiCorso: cols[4] ?? 'Personale o altro',
-      canaleDiProvenienza: cols[5] ?? 'Organico social',
-      codiceMetaPrezzoAttivato: parseCsvBool(cols[6]),
-      numeroAcquisti: parseCsvInt(cols[7], 0),
-      contenutiVisti: parseViewedContents(cols[8]),
+      fasciaEta: normalizeAgeBracket(cols[4]),
+      tipoDiFrequentazione: normalizeAttendanceType(cols[5]),
+      canaleDiProvenienza: cols[6] ?? 'Organico social',
+      codiceMetaPrezzoAttivato: parseCsvBool(cols[7]),
+      numeroAcquisti: parseCsvInt(cols[8], 0),
+      contenutiVisti: parseViewedContents(cols[9]),
       lifecycleStage,
-      iscrittoPrimaFila: parseCsvBool(cols[10]),
-      appAttivata: parseCsvBool(cols[11]),
-      prenotazioneAttiva: parseCsvBool(cols[12]),
-      codiceMetaPrezzoUsato: parseCsvBool(cols[13]),
-      dataPrimoAcquisto: cols[14] ? cols[14] : null,
-      dataSecondoAcquisto: cols[15] ? cols[15] : null,
-      dataUltimoAcquisto: cols[16] ? cols[16] : null,
-      acquistiClassic30Giorni: parseCsvInt(cols[17], 0),
-      statoBreakPass,
-      pastiResidui: parseCsvNullableInt(cols[19]),
-      dataRinnovoBreakPass: cols[20] ? cols[20] : null,
-      recordDemo: parseCsvBool(cols[21]),
+      iscrittoPrimaFila: parseCsvBool(cols[11]),
+      appAttivata: parseCsvBool(cols[12]),
+      prenotazioneAttiva: parseCsvBool(cols[13]),
+      codiceMetaPrezzoUsato: parseCsvBool(cols[14]),
+      dataPrimoAcquisto: cols[15] ? cols[15] : null,
+      dataSecondoAcquisto: cols[16] ? cols[16] : null,
+      dataUltimoAcquisto: cols[17] ? cols[17] : null,
+      acquistiClassic30Giorni: parseCsvInt(cols[18], 0),
+      statoPassSessione: normalizePassSessioneStatus(cols[19]),
+      creditiPassSessioneResidui: parseCsvNullableInt(cols[20]),
+      dataAcquistoPassSessione: cols[21] ? cols[21] : null,
+      dataScadenzaPassSessione: cols[22] ? cols[22] : null,
+      numeroPassSessioneAcquistati: parseCsvInt(cols[23], 0),
+      dataUltimoAcquistoPassSessione: cols[24] ? cols[24] : null,
+      riacquistoPassEntro60Giorni: parseCsvBool(cols[25]),
+      acquistiSerali: 0,
+      giorniProssimaSessioneEsami: null,
+      recordDemo: parseCsvBool(cols[26]),
       isSnapshotSeed: true,
       snapshotDate: SNAPSHOT_DATE_ISO,
       activeReservation: null,
@@ -316,8 +397,10 @@ export function parseContactsCsv(csvText: string = CONTACTS_CSV_RAW): CrmContact
 export interface ContactClassification {
   isInternal: boolean;
   isPilotCampus: boolean;
-  isStudentCourse: boolean;
+  isTargetAge: boolean;
+  isTargetAttendance: boolean;
   isFit: boolean;
+  isActivePassHolder: boolean;
   segment: ContactSegment;
 }
 
@@ -325,22 +408,36 @@ export function classifyContact(contact: CrmContact): ContactClassification {
   const isInternal = contact.lifecycleStage === 'Other' || contact.ateneo === 'Altro';
   const normalizedAteneo = normalizeCampusName(contact.ateneo);
   const isPilotCampus = (PILOT_CAMPUSES as readonly string[]).includes(normalizedAteneo);
-  const isStudentCourse = (STUDENT_COURSES as readonly string[]).includes(contact.tipoDiCorso);
-  const isFit = !isInternal && isPilotCampus && isStudentCourse;
+  const ageOk = isTargetAge(contact.fasciaEta);
+  const attendanceOk = (FIT_ATTENDANCE_TYPES as readonly AttendanceType[]).includes(
+    contact.tipoDiFrequentazione
+  );
+  const isFit = !isInternal && isPilotCampus && ageOk && attendanceOk;
+  const isActivePassHolder = isFit && contact.statoPassSessione === 'Attivo';
 
   if (!isFit) {
     return {
       isInternal,
       isPilotCampus,
-      isStudentCourse,
+      isTargetAge: ageOk,
+      isTargetAttendance: attendanceOk,
       isFit: false,
+      isActivePassHolder: false,
       segment: 'Nessuno',
     };
   }
 
-  // Loyal: FIT + Classic 30gg >= 5 + Break Pass non attivo o disdetto
-  if (contact.acquistiClassic30Giorni >= 5 && contact.statoBreakPass !== 'Attivo') {
-    return { isInternal, isPilotCampus, isStudentCourse, isFit: true, segment: 'Loyal' };
+  // Loyal: FIT + Classic 30gg >= 3 + nessun Pass Sessione attivo
+  if (contact.acquistiClassic30Giorni >= 3 && contact.statoPassSessione !== 'Attivo') {
+    return {
+      isInternal,
+      isPilotCampus,
+      isTargetAge: ageOk,
+      isTargetAttendance: attendanceOk,
+      isFit: true,
+      isActivePassHolder: false,
+      segment: 'Loyal',
+    };
   }
 
   // Hungry: FIT + Prima Fila=true + 0 ordini + app attiva + (codice attivato OR prenotazione attiva)
@@ -350,7 +447,15 @@ export function classifyContact(contact: CrmContact): ContactClassification {
     contact.appAttivata &&
     (contact.codiceMetaPrezzoAttivato || contact.prenotazioneAttiva)
   ) {
-    return { isInternal, isPilotCampus, isStudentCourse, isFit: true, segment: 'Hungry' };
+    return {
+      isInternal,
+      isPilotCampus,
+      isTargetAge: ageOk,
+      isTargetAttendance: attendanceOk,
+      isFit: true,
+      isActivePassHolder,
+      segment: 'Hungry',
+    };
   }
 
   // Curious: FIT + Prima Fila=true + 0 ordini + codice attivato=false + prenotazione attiva=false
@@ -360,10 +465,38 @@ export function classifyContact(contact: CrmContact): ContactClassification {
     !contact.codiceMetaPrezzoAttivato &&
     !contact.prenotazioneAttiva
   ) {
-    return { isInternal, isPilotCampus, isStudentCourse, isFit: true, segment: 'Curious' };
+    return {
+      isInternal,
+      isPilotCampus,
+      isTargetAge: ageOk,
+      isTargetAttendance: attendanceOk,
+      isFit: true,
+      isActivePassHolder,
+      segment: 'Curious',
+    };
   }
 
-  return { isInternal, isPilotCampus, isStudentCourse, isFit: true, segment: 'Nessuno' };
+  return {
+    isInternal,
+    isPilotCampus,
+    isTargetAge: ageOk,
+    isTargetAttendance: attendanceOk,
+    isFit: true,
+    isActivePassHolder,
+    segment: 'Nessuno',
+  };
+}
+
+export function isEligibleForPassSessioneProposal(contact: CrmContact): boolean {
+  const cls = classifyContact(contact);
+  if (!cls.isFit || contact.statoPassSessione === 'Attivo') return false;
+  const ruleClassic = contact.acquistiClassic30Giorni >= 3;
+  const ruleEveningExam =
+    (contact.acquistiSerali ?? 0) >= 2 &&
+    contact.giorniProssimaSessioneEsami !== null &&
+    contact.giorniProssimaSessioneEsami !== undefined &&
+    contact.giorniProssimaSessioneEsami <= 14;
+  return ruleClassic || ruleEveningExam;
 }
 
 export interface CrmSummaryMetrics {
@@ -378,16 +511,24 @@ export interface CrmSummaryMetrics {
     curious: number;
     hungry: number;
     loyal: number;
+    activePassHolders: number;
     fitTotal: number;
   };
   primaFilaEligibleSignups: number;
   primaFilaCustomers: number;
   primaFilaActiveCodesCount: number;
   primaFilaRedeemedCodesCount: number;
-  activeBreakPasses: number;
+  activePassSessioneCount: number;
+  totalPassSessionePurchased: number;
+  passRepurchaseCount60d: number;
+  passMatureCohortCount60d: number;
+  passRepurchaseRate60d: number | null;
 }
 
-export function computeCrmSummary(contacts: CrmContact[]): CrmSummaryMetrics {
+export function computeCrmSummary(
+  contacts: CrmContact[],
+  referenceDateIso: string = SNAPSHOT_DATE_ISO
+): CrmSummaryMetrics {
   const lifecycleCounts: Record<LifecycleStage, number> = {
     Lead: 0,
     'Marketing Qualified Lead': 0,
@@ -403,12 +544,16 @@ export function computeCrmSummary(contacts: CrmContact[]): CrmSummaryMetrics {
   let curious = 0;
   let hungry = 0;
   let loyal = 0;
+  let activePassHolders = 0;
   let fitTotal = 0;
   let primaFilaEligibleSignups = 0;
   let primaFilaCustomers = 0;
   let primaFilaActiveCodesCount = 0;
   let primaFilaRedeemedCodesCount = 0;
-  let activeBreakPasses = 0;
+  let activePassSessioneCount = 0;
+  let totalPassSessionePurchased = 0;
+  let passRepurchaseCount60d = 0;
+  let passMatureCohortCount60d = 0;
 
   for (const contact of contacts) {
     lifecycleCounts[contact.lifecycleStage] += 1;
@@ -425,6 +570,7 @@ export function computeCrmSummary(contacts: CrmContact[]): CrmSummaryMetrics {
     if (cls.segment === 'Curious') curious += 1;
     if (cls.segment === 'Hungry') hungry += 1;
     if (cls.segment === 'Loyal') loyal += 1;
+    if (cls.isActivePassHolder) activePassHolders += 1;
 
     totalValidOrders += Math.max(0, contact.numeroAcquisti);
 
@@ -434,8 +580,24 @@ export function computeCrmSummary(contacts: CrmContact[]): CrmSummaryMetrics {
     }
     if (contact.codiceMetaPrezzoAttivato) primaFilaActiveCodesCount += 1;
     if (contact.codiceMetaPrezzoUsato) primaFilaRedeemedCodesCount += 1;
-    if (contact.statoBreakPass === 'Attivo') activeBreakPasses += 1;
+    if (contact.statoPassSessione === 'Attivo') activePassSessioneCount += 1;
+    totalPassSessionePurchased += Math.max(0, contact.numeroPassSessioneAcquistati ?? 0);
+
+    if (contact.dataAcquistoPassSessione) {
+      const cohortAge = diffDaysIso(contact.dataAcquistoPassSessione, referenceDateIso);
+      if (cohortAge !== null && cohortAge >= 60) {
+        passMatureCohortCount60d += 1;
+        if (contact.riacquistoPassEntro60Giorni || contact.numeroPassSessioneAcquistati >= 2) {
+          passRepurchaseCount60d += 1;
+        }
+      }
+    }
   }
+
+  const passRepurchaseRate60d =
+    passMatureCohortCount60d > 0
+      ? Number(((passRepurchaseCount60d / passMatureCohortCount60d) * 100).toFixed(1))
+      : null;
 
   return {
     totalContacts: contacts.length,
@@ -449,13 +611,18 @@ export function computeCrmSummary(contacts: CrmContact[]): CrmSummaryMetrics {
       curious,
       hungry,
       loyal,
+      activePassHolders,
       fitTotal,
     },
     primaFilaEligibleSignups,
     primaFilaCustomers,
     primaFilaActiveCodesCount,
     primaFilaRedeemedCodesCount,
-    activeBreakPasses,
+    activePassSessioneCount,
+    totalPassSessionePurchased,
+    passRepurchaseCount60d,
+    passMatureCohortCount60d,
+    passRepurchaseRate60d,
   };
 }
 
@@ -481,7 +648,8 @@ export function createInitialDeals(): B2BDeal[] {
       estimatedCorners: 1,
       owner: 'Operations Lead (Demo)',
       updatedAt: '2027-03-31',
-      notes: 'Proposta tecnica con moduli caldo/freddo e grafica Dirty Break Corner.',
+      notes:
+        'Proposta tecnica con distributore automatico refrigerato, postazione Heating Station separata con 5 microonde simultanei, sgabelli verde lime e grafica Dirty Break Corner.',
     },
     {
       id: 'deal-bocconi-01',
@@ -501,9 +669,9 @@ export function createInitialTickets(): SupportTicket[] {
   return [
     {
       id: 'TCK-001',
-      subject: 'Sportello distributore non aperto dopo ritiro',
+      subject: 'Sportello distributore refrigerato non aperto dopo ritiro',
       description:
-        'Esempio fittizio: segnalazione al Corner Bicocca U6 durante erogazione serale; verifica log sensore e rimborso/credito simulato.',
+        'Esempio fittizio: segnalazione al Corner Bicocca U6 durante il ritiro serale; verifica log sensore distributore refrigerato e rimborso/credito simulato.',
       campus: 'Universita di Milano-Bicocca',
       contactId: 'federico.moretti@esempio.it',
       contactLabel: 'Federico Moretti (Demo)',
@@ -516,7 +684,7 @@ export function createInitialTickets(): SupportTicket[] {
 
 export function createInitialCrmState(): CrmModuleState {
   return {
-    schemaVersion: 2,
+    schemaVersion: CRM_SCHEMA_VERSION,
     demoDate: DEFAULT_DEMO_DATE_ISO,
     contacts: parseContactsCsv(CONTACTS_CSV_RAW),
     simulatedOrders: [],
@@ -526,6 +694,241 @@ export function createInitialCrmState(): CrmModuleState {
     events: [],
     eventSeq: 0,
     orderSeq: 0,
+  };
+}
+
+function migrateLegacyContact(raw: Record<string, unknown>, seedFallback?: CrmContact): CrmContact {
+  const email = String(raw.email ?? raw.id ?? seedFallback?.email ?? '').toLowerCase();
+  const lifecycleStage = (raw.lifecycleStage as LifecycleStage) ?? seedFallback?.lifecycleStage ?? 'Lead';
+  const ateneo = String(raw.ateneo ?? seedFallback?.ateneo ?? 'Altro');
+  const isInternal = lifecycleStage === 'Other' || ateneo === 'Altro';
+
+  let fasciaEta: AgeBracket;
+  if (typeof raw.fasciaEta === 'string' && (AGE_BRACKETS as readonly string[]).includes(raw.fasciaEta)) {
+    fasciaEta = raw.fasciaEta as AgeBracket;
+  } else if (seedFallback) {
+    fasciaEta = seedFallback.fasciaEta;
+  } else if (isInternal) {
+    fasciaEta = 'Non applicabile';
+  } else if (raw.tipoDiCorso === 'Magistrale' || raw.tipoDiCorso === 'Dottorato') {
+    fasciaEta = '25-34';
+  } else if (raw.tipoDiCorso === 'Personale o altro') {
+    fasciaEta = 'Over 34';
+  } else {
+    fasciaEta = '18-24';
+  }
+
+  let tipoDiFrequentazione: AttendanceType;
+  if (
+    typeof raw.tipoDiFrequentazione === 'string' &&
+    (ATTENDANCE_TYPES as readonly string[]).includes(raw.tipoDiFrequentazione)
+  ) {
+    tipoDiFrequentazione = raw.tipoDiFrequentazione as AttendanceType;
+  } else if (seedFallback) {
+    tipoDiFrequentazione = seedFallback.tipoDiFrequentazione;
+  } else if (raw.tipoDiCorso === 'Dottorato') {
+    tipoDiFrequentazione = 'Bootcamp';
+  } else if (raw.tipoDiCorso === 'Personale o altro') {
+    tipoDiFrequentazione = 'Visita occasionale';
+  } else {
+    tipoDiFrequentazione = 'Laurea';
+  }
+
+  const rawPassStatus =
+    typeof raw.statoPassSessione === 'string'
+      ? raw.statoPassSessione
+      : typeof raw.statoBreakPass === 'string'
+      ? raw.statoBreakPass
+      : seedFallback?.statoPassSessione ?? 'Non attivo';
+  const statoPassSessione = normalizePassSessioneStatus(rawPassStatus);
+
+  const rawCredits =
+    typeof raw.creditiPassSessioneResidui === 'number'
+      ? raw.creditiPassSessioneResidui
+      : typeof raw.pastiResidui === 'number'
+      ? Math.min(PASS_SESSIONE_CREDITS, Math.max(0, raw.pastiResidui))
+      : seedFallback?.creditiPassSessioneResidui ?? null;
+
+  const dataAcquisto =
+    (raw.dataAcquistoPassSessione as string | null | undefined) ??
+    seedFallback?.dataAcquistoPassSessione ??
+    (statoPassSessione === 'Attivo' ? DEFAULT_DEMO_DATE_ISO : null);
+
+  const dataScadenza =
+    (raw.dataScadenzaPassSessione as string | null | undefined) ??
+    (raw.dataRinnovoBreakPass as string | null | undefined) ??
+    seedFallback?.dataScadenzaPassSessione ??
+    (dataAcquisto ? addDaysIso(dataAcquisto, PASS_SESSIONE_VALIDITY_DAYS) : null);
+
+  const numPurchased =
+    typeof raw.numeroPassSessioneAcquistati === 'number'
+      ? raw.numeroPassSessioneAcquistati
+      : seedFallback?.numeroPassSessioneAcquistati ?? (statoPassSessione !== 'Non attivo' ? 1 : 0);
+
+  const rawContents = Array.isArray(raw.contenutiVisti) ? raw.contenutiVisti.map(String) : [];
+  const migratedContents = rawContents.map((item) =>
+    item === 'Break Pass' ? 'Pass Sessione' : item
+  );
+
+  const legacyRes = raw.activeReservation as ActiveReservationInfo | null | undefined;
+  const migratedRes = legacyRes
+    ? {
+        ...legacyRes,
+        reservationMinutes:
+          legacyRes.reservationMinutes ??
+          (statoPassSessione === 'Attivo' ? PASS_RESERVATION_MINUTES : STANDARD_RESERVATION_MINUTES),
+      }
+    : null;
+
+  return {
+    id: email,
+    email,
+    contactCode: String(raw.contactCode ?? seedFallback?.contactCode ?? 'DB-00'),
+    firstName: String(raw.firstName ?? seedFallback?.firstName ?? ''),
+    lastName: String(raw.lastName ?? seedFallback?.lastName ?? ''),
+    ateneo,
+    fasciaEta,
+    tipoDiFrequentazione,
+    canaleDiProvenienza: String(raw.canaleDiProvenienza ?? seedFallback?.canaleDiProvenienza ?? 'Organico social'),
+    codiceMetaPrezzoAttivato: Boolean(raw.codiceMetaPrezzoAttivato),
+    numeroAcquisti: typeof raw.numeroAcquisti === 'number' ? raw.numeroAcquisti : 0,
+    contenutiVisti: migratedContents,
+    lifecycleStage,
+    iscrittoPrimaFila: Boolean(raw.iscrittoPrimaFila),
+    appAttivata: Boolean(raw.appAttivata),
+    prenotazioneAttiva: Boolean(raw.prenotazioneAttiva),
+    codiceMetaPrezzoUsato: Boolean(raw.codiceMetaPrezzoUsato),
+    dataPrimoAcquisto: (raw.dataPrimoAcquisto as string | null) ?? null,
+    dataSecondoAcquisto: (raw.dataSecondoAcquisto as string | null) ?? null,
+    dataUltimoAcquisto: (raw.dataUltimoAcquisto as string | null) ?? null,
+    acquistiClassic30Giorni:
+      typeof raw.acquistiClassic30Giorni === 'number' ? raw.acquistiClassic30Giorni : 0,
+    statoPassSessione,
+    creditiPassSessioneResidui:
+      statoPassSessione === 'Attivo' && rawCredits === 0
+        ? 0
+        : rawCredits,
+    dataAcquistoPassSessione: dataAcquisto,
+    dataScadenzaPassSessione: dataScadenza,
+    numeroPassSessioneAcquistati: numPurchased,
+    dataUltimoAcquistoPassSessione:
+      (raw.dataUltimoAcquistoPassSessione as string | null | undefined) ?? dataAcquisto,
+    riacquistoPassEntro60Giorni: Boolean(raw.riacquistoPassEntro60Giorni),
+    acquistiSerali: typeof raw.acquistiSerali === 'number' ? raw.acquistiSerali : 0,
+    giorniProssimaSessioneEsami:
+      typeof raw.giorniProssimaSessioneEsami === 'number' ? raw.giorniProssimaSessioneEsami : null,
+    recordDemo: raw.recordDemo !== undefined ? Boolean(raw.recordDemo) : true,
+    isSnapshotSeed:
+      raw.isSnapshotSeed !== undefined
+        ? Boolean(raw.isSnapshotSeed)
+        : Boolean(seedFallback?.isSnapshotSeed),
+    snapshotDate: String(raw.snapshotDate ?? SNAPSHOT_DATE_ISO),
+    utmSource: typeof raw.utmSource === 'string' ? raw.utmSource : undefined,
+    utmMedium: typeof raw.utmMedium === 'string' ? raw.utmMedium : undefined,
+    utmCampaign: typeof raw.utmCampaign === 'string' ? raw.utmCampaign : undefined,
+    consents: raw.consents as CrmContact['consents'],
+    activeReservation: migratedRes,
+  };
+}
+
+export function migrateCrmState(rawCrm: unknown): CrmModuleState {
+  const base = createInitialCrmState();
+  if (!rawCrm || typeof rawCrm !== 'object') return base;
+  const parsed = rawCrm as Record<string, unknown>;
+  if (!Array.isArray(parsed.contacts) || parsed.contacts.length === 0) {
+    return base;
+  }
+
+  const seedByEmail = new Map(base.contacts.map((c) => [c.email, c]));
+  const migratedContacts = parsed.contacts.map((c) => {
+    const rec = (c ?? {}) as Record<string, unknown>;
+    const key = String(rec.email ?? rec.id ?? '').toLowerCase();
+    return migrateLegacyContact(rec, seedByEmail.get(key));
+  });
+
+  const rawOrders = Array.isArray(parsed.simulatedOrders) ? parsed.simulatedOrders : [];
+  const migratedOrders: SimulatedOrderRecord[] = rawOrders.map((o) => {
+    const ord = o as Record<string, unknown>;
+    return {
+      id: String(ord.id ?? ''),
+      contactId: String(ord.contactId ?? ''),
+      contactName: String(ord.contactName ?? ''),
+      dishName: ord.dishName === 'Loaded Power Bowl' ? 'Dubai Chocolate Pancakes' : String(ord.dishName ?? ''),
+      category: ord.category === 'Trend' ? 'Trend' : 'Classic',
+      pricePaid: typeof ord.pricePaid === 'number' ? ord.pricePaid : 6.9,
+      usedPromo: Boolean(ord.usedPromo),
+      usedPassSessioneCredit: Boolean(ord.usedPassSessioneCredit ?? ord.usedBreakPassCredit),
+      status: ord.status === 'rimborsato' ? 'rimborsato' : 'pagato_e_ritirato',
+      demoDate: String(ord.demoDate ?? DEFAULT_DEMO_DATE_ISO),
+      createdAtIso: String(ord.createdAtIso ?? new Date().toISOString()),
+    };
+  });
+
+  const rawDeals = Array.isArray(parsed.deals) ? (parsed.deals as B2BDeal[]) : base.deals;
+  const migratedDeals = rawDeals.map((d) =>
+    d.id === 'deal-polimi-01' && d.notes.includes('caldo/freddo')
+      ? {
+          ...d,
+          notes:
+            'Proposta tecnica con distributore automatico refrigerato, postazione Heating Station separata con 5 microonde simultanei, sgabelli verde lime e grafica Dirty Break Corner.',
+        }
+      : d
+  );
+
+  const rawTickets = Array.isArray(parsed.tickets) ? (parsed.tickets as Record<string, unknown>[]) : [];
+  const migratedTickets: SupportTicket[] =
+    rawTickets.length > 0
+      ? rawTickets.map((t) => ({
+          id: String(t.id ?? 'TCK-001'),
+          subject: String(t.subject ?? ''),
+          description: String(t.description ?? ''),
+          campus: String(t.campus ?? 'Politecnico - Leonardo'),
+          contactId: String(t.contactId ?? ''),
+          contactLabel: String(t.contactLabel ?? ''),
+          category:
+            t.category === 'Break Pass'
+              ? 'Pass Sessione'
+              : ((t.category as SupportTicket['category']) ?? 'Altro'),
+          status: t.status === 'Risolto' ? 'Risolto' : 'Aperto',
+          createdAt: String(t.createdAt ?? SNAPSHOT_DATE_ISO),
+          resolvedAt: typeof t.resolvedAt === 'string' ? t.resolvedAt : undefined,
+          resolutionNote: typeof t.resolutionNote === 'string' ? t.resolutionNote : undefined,
+        }))
+      : base.tickets;
+
+  const rawEvents = Array.isArray(parsed.events) ? (parsed.events as Record<string, unknown>[]) : [];
+  const migratedEvents: CrmSimEvent[] = rawEvents.map((e) => {
+    const rawType = String(e.eventType ?? 'content_viewed');
+    const eventType: CrmSimEvent['eventType'] =
+      rawType === 'break_pass_activated'
+        ? 'pass_sessione_purchased'
+        : rawType === 'break_pass_cancelled'
+        ? 'pass_sessione_expired'
+        : (rawType as CrmSimEvent['eventType']);
+    return {
+      id: String(e.id ?? ''),
+      eventType,
+      contactId: String(e.contactId ?? ''),
+      contactLabel: String(e.contactLabel ?? ''),
+      detail: String(e.detail ?? ''),
+      triggerProposed: String(e.triggerProposed ?? ''),
+      automationStatus: 'simulato',
+      demoDate: String(e.demoDate ?? DEFAULT_DEMO_DATE_ISO),
+      timestamp: String(e.timestamp ?? new Date().toISOString()),
+    };
+  });
+
+  return {
+    schemaVersion: CRM_SCHEMA_VERSION,
+    demoDate: typeof parsed.demoDate === 'string' ? parsed.demoDate : base.demoDate,
+    contacts: migratedContacts,
+    simulatedOrders: migratedOrders,
+    deals: migratedDeals,
+    dealLogs: Array.isArray(parsed.dealLogs) ? (parsed.dealLogs as DealAuditLog[]) : [],
+    tickets: migratedTickets,
+    events: migratedEvents,
+    eventSeq: typeof parsed.eventSeq === 'number' ? parsed.eventSeq : migratedEvents.length,
+    orderSeq: typeof parsed.orderSeq === 'number' ? parsed.orderSeq : migratedOrders.length,
   };
 }
 
@@ -579,7 +982,8 @@ export interface PrimaFilaSimulationInput {
   lastName: string;
   email: string;
   ateneo: string;
-  tipoDiCorso: string;
+  fasciaEta?: AgeBracket;
+  tipoDiFrequentazione?: AttendanceType;
   canaleDiProvenienza: string;
   utmSource?: string;
   utmMedium?: string;
@@ -595,10 +999,15 @@ export function simulatePrimaFilaSignup(
   const normalizedEmail = input.email.trim().toLowerCase();
   const existing = crm.contacts.find((c) => c.id === normalizedEmail || c.email === normalizedEmail);
 
+  const age = input.fasciaEta ?? '18-24';
+  const attendance = input.tipoDiFrequentazione ?? 'Laurea';
+
   if (existing) {
-    // Do not duplicate an existing lead/contact; safely update Prima Fila flag if not set
     const updated: CrmContact = {
       ...existing,
+      ateneo: normalizeCampusName(input.ateneo),
+      fasciaEta: age,
+      tipoDiFrequentazione: attendance,
       iscrittoPrimaFila: true,
       consents: {
         service: input.consentService,
@@ -626,7 +1035,8 @@ export function simulatePrimaFilaSignup(
     firstName: input.firstName.trim(),
     lastName: input.lastName.trim(),
     ateneo: normalizeCampusName(input.ateneo),
-    tipoDiCorso: input.tipoDiCorso,
+    fasciaEta: isInternal ? 'Non applicabile' : age,
+    tipoDiFrequentazione: attendance,
     canaleDiProvenienza: input.canaleDiProvenienza,
     codiceMetaPrezzoAttivato: false,
     numeroAcquisti: 0,
@@ -640,9 +1050,15 @@ export function simulatePrimaFilaSignup(
     dataSecondoAcquisto: null,
     dataUltimoAcquisto: null,
     acquistiClassic30Giorni: 0,
-    statoBreakPass: 'Non attivo',
-    pastiResidui: null,
-    dataRinnovoBreakPass: null,
+    statoPassSessione: 'Non attivo',
+    creditiPassSessioneResidui: null,
+    dataAcquistoPassSessione: null,
+    dataScadenzaPassSessione: null,
+    numeroPassSessioneAcquistati: 0,
+    dataUltimoAcquistoPassSessione: null,
+    riacquistoPassEntro60Giorni: false,
+    acquistiSerali: 0,
+    giorniProssimaSessioneEsami: null,
     recordDemo: true,
     isSnapshotSeed: false,
     snapshotDate: crm.demoDate,
@@ -661,7 +1077,7 @@ export function simulatePrimaFilaSignup(
     eventType: 'prima_fila_submitted',
     contactId: newContact.id,
     contactLabel: `${newContact.firstName} ${newContact.lastName} (${newContact.contactCode})`,
-    detail: `Ateneo: ${newContact.ateneo} • Canale: ${newContact.canaleDiProvenienza} • UTM: ${newContact.utmSource}/${newContact.utmCampaign}`,
+    detail: `Ateneo: ${newContact.ateneo} • Età: ${newContact.fasciaEta} • Frequentazione: ${newContact.tipoDiFrequentazione} • Canale: ${newContact.canaleDiProvenienza}`,
     triggerProposed: 'Trigger 1 — Welcome Prima Fila + codice -50% (3,45 € in finestra 1-7/03/2027)',
     automationStatus: 'simulato',
   });
@@ -790,16 +1206,16 @@ export function computeSimulatedDishPrice(
       price: 8.9,
       usedPromo: false,
       usedCredit: false,
-      promoNote: 'Trend del mese sempre a prezzo pieno (8,90 €)',
+      promoNote: 'Trend del mese sempre a prezzo pieno (8,90 €; non incluso nei crediti Pass Sessione)',
     };
   }
 
-  if (contact.statoBreakPass === 'Attivo' && (contact.pastiResidui ?? 0) > 0) {
+  if (contact.statoPassSessione === 'Attivo' && (contact.creditiPassSessioneResidui ?? 0) > 0) {
     return {
       price: 0,
       usedPromo: false,
       usedCredit: true,
-      promoNote: '1 credito Break Pass scalato (valore equiv. 5,99 €)',
+      promoNote: '1 credito Pass Sessione scalato (valore equiv. 5,98 € su carnet 29,90 €)',
     };
   }
 
@@ -829,6 +1245,12 @@ export function computeSimulatedDishPrice(
   };
 }
 
+export function getContactReservationMinutes(contact: CrmContact): number {
+  return contact.statoPassSessione === 'Attivo'
+    ? PASS_RESERVATION_MINUTES
+    : STANDARD_RESERVATION_MINUTES;
+}
+
 export function simulateContactMealReservation(
   crm: CrmModuleState,
   contactId: string,
@@ -838,13 +1260,15 @@ export function simulateContactMealReservation(
   const target = crm.contacts.find((c) => c.id === contactId);
   if (!target) return { crm, error: 'Contatto non trovato' };
   if (target.prenotazioneAttiva && target.activeReservation) {
-    return { crm, error: 'Prenotazione di 15 minuti già attiva per questo contatto' };
+    const mins = target.activeReservation.reservationMinutes ?? STANDARD_RESERVATION_MINUTES;
+    return { crm, error: `Prenotazione di ${mins} minuti già attiva per questo contatto` };
   }
-  if (dish.isTrend && target.statoBreakPass !== 'Attivo') {
-    return { crm, error: 'Il piatto Trend richiede Break Pass attivo per l’accesso anticipato' };
+  if (dish.isTrend && target.statoPassSessione !== 'Attivo') {
+    return { crm, error: 'Il piatto Trend richiede Pass Sessione attivo per l’accesso anticipato 48h' };
   }
 
   const pricing = computeSimulatedDishPrice(target, dish.isTrend, crm.demoDate);
+  const reservationMinutes = getContactReservationMinutes(target);
   const nextSeq = crm.orderSeq + 1;
   const pickupCode = `DB-CRM-${String(nextSeq).padStart(3, '0')}`;
 
@@ -858,7 +1282,8 @@ export function simulateContactMealReservation(
     usedCredit: pricing.usedCredit,
     pickupCode,
     demoDate: crm.demoDate,
-    expiresAtMs: nowMs + 15 * 60 * 1000,
+    expiresAtMs: nowMs + reservationMinutes * 60 * 1000,
+    reservationMinutes,
   };
 
   const isOther = target.lifecycleStage === 'Other' || target.ateneo === 'Altro';
@@ -879,8 +1304,13 @@ export function simulateContactMealReservation(
     eventType: 'meal_reserved',
     contactId: target.id,
     contactLabel: `${target.firstName} ${target.lastName} (${target.contactCode})`,
-    detail: `${dish.name} prenotato per 15 min (${pickupCode}) • ${pricing.promoNote}`,
-    triggerProposed: 'Trigger 2 — Countdown 15 min & codice ritiro immediato (nessuna attesa 24h)',
+    detail: `${dish.name} prenotato per ${reservationMinutes} min (${pickupCode})${
+      reservationMinutes === PASS_RESERVATION_MINUTES ? ' · Prioritaria Pass Sessione' : ''
+    } • ${pricing.promoNote}`,
+    triggerProposed:
+      reservationMinutes === PASS_RESERVATION_MINUTES
+        ? 'Trigger 2 — Prenotazione prioritaria 30 min (Pass Sessione) + ritiro al distributore e riscaldamento in 1 dei 5 microonde'
+        : 'Trigger 2 — Countdown 15 min + ritiro al distributore e riscaldamento in 1 dei 5 microonde',
     automationStatus: 'simulato',
   });
 
@@ -902,6 +1332,7 @@ export function simulateContactReservationExpired(
   const target = crm.contacts.find((c) => c.id === contactId);
   if (!target || !target.prenotazioneAttiva) return crm;
 
+  const mins = target.activeReservation?.reservationMinutes ?? getContactReservationMinutes(target);
   const dishLabel = target.activeReservation?.dishName ?? 'Pasto riservato';
   const updated: CrmContact = {
     ...target,
@@ -913,8 +1344,8 @@ export function simulateContactReservationExpired(
     eventType: 'reservation_expired',
     contactId: target.id,
     contactLabel: `${target.firstName} ${target.lastName} (${target.contactCode})`,
-    detail: `Prenotazione 15 min scaduta per ${dishLabel}; nessun ordine contato`,
-    triggerProposed: 'Liberazione slot distributore + nudge recupero prenotazione',
+    detail: `Prenotazione ${mins} min scaduta per ${dishLabel}; nessun ordine contato`,
+    triggerProposed: 'Liberazione slot distributore refrigerato + nudge recupero prenotazione',
     automationStatus: 'simulato',
   });
 
@@ -951,7 +1382,7 @@ export function simulateContactOrderPaidAndCollected(
         promoNote: activeRes.usedPromo
           ? 'Promo Prima Fila 3,45 € riscattata'
           : activeRes.usedCredit
-          ? 'Credito Break Pass scalato'
+          ? 'Credito Pass Sessione scalato'
           : `${activeRes.price.toFixed(2).replace('.', ',')} €`,
       }
     : computeSimulatedDishPrice(target, effectiveDish.isTrend, crm.demoDate);
@@ -969,10 +1400,15 @@ export function simulateContactOrderPaidAndCollected(
     ? target.acquistiClassic30Giorni
     : target.acquistiClassic30Giorni + 1;
 
-  const nextPastiResidui =
-    pricing.usedCredit && target.pastiResidui !== null
-      ? Math.max(0, target.pastiResidui - 1)
-      : target.pastiResidui;
+  const nextCreditsResidui =
+    pricing.usedCredit && target.creditiPassSessioneResidui !== null
+      ? Math.max(0, target.creditiPassSessioneResidui - 1)
+      : target.creditiPassSessioneResidui;
+
+  const nextPassStatus: PassSessioneStatus =
+    pricing.usedCredit && nextCreditsResidui === 0
+      ? 'Esaurito'
+      : target.statoPassSessione;
 
   const updated: CrmContact = {
     ...target,
@@ -982,7 +1418,8 @@ export function simulateContactOrderPaidAndCollected(
     codiceMetaPrezzoUsato: target.codiceMetaPrezzoUsato || pricing.usedPromo,
     numeroAcquisti: newOrderCount,
     acquistiClassic30Giorni: nextClassic30gg,
-    pastiResidui: nextPastiResidui,
+    creditiPassSessioneResidui: nextCreditsResidui,
+    statoPassSessione: nextPassStatus,
     lifecycleStage: nextStage,
     dataPrimoAcquisto: target.dataPrimoAcquisto ?? (isFirstPurchase ? orderDate : target.dataPrimoAcquisto),
     dataSecondoAcquisto:
@@ -998,7 +1435,7 @@ export function simulateContactOrderPaidAndCollected(
     category: effectiveDish.isTrend ? 'Trend' : 'Classic',
     pricePaid: pricing.price,
     usedPromo: pricing.usedPromo,
-    usedBreakPassCredit: pricing.usedCredit,
+    usedPassSessioneCredit: pricing.usedCredit,
     status: 'pagato_e_ritirato',
     demoDate: orderDate,
     createdAtIso: new Date().toISOString(),
@@ -1021,12 +1458,24 @@ export function simulateContactOrderPaidAndCollected(
     eventSeq: evPaid.eventSeq,
   };
 
+  const shouldProposePass = isEligibleForPassSessioneProposal(updated);
+  const triggerCollected =
+    pricing.usedCredit && nextPassStatus === 'Esaurito'
+      ? 'Trigger 7 — 5/5 crediti Pass Sessione esauriti: invito acquisto nuovo carnet (29,90 €)'
+      : shouldProposePass
+      ? 'Trigger 6 — Soglia >= 3 Classic in 30 gg raggiunta: proposta carnet Pass Sessione (29,90 €, 5 pasti)'
+      : 'Trigger 4 — Richiesta feedback post-ritiro & riscaldamento alla Heating Station';
+
   const evCollected = addEvent(nextCrmMid, {
     eventType: 'order_collected',
     contactId: target.id,
     contactLabel: `${target.firstName} ${target.lastName} (${target.contactCode})`,
-    detail: `Ritiro immediato confermato al Corner per ${effectiveDish.name} (${formatItalianDate(orderDate)})`,
-    triggerProposed: 'Trigger 4 — Richiesta feedback post-ritiro & proposta Break Pass se 5+ Classic',
+    detail: `Ritiro confermato al distributore refrigerato per ${effectiveDish.name} (${formatItalianDate(orderDate)}). Riscaldamento in 1 dei 5 microonde.${
+      pricing.usedCredit && nextCreditsResidui !== null
+        ? ` Crediti Pass residui: ${nextCreditsResidui}/5.`
+        : ''
+    }`,
+    triggerProposed: triggerCollected,
     automationStatus: 'simulato',
   });
 
@@ -1069,16 +1518,26 @@ export function simulateOrderRefund(crm: CrmModuleState, orderId: string): CrmMo
       ? 'Sales Qualified Lead'
       : 'Lead';
 
+  const restoredCredits =
+    targetOrder.usedPassSessioneCredit && contact.creditiPassSessioneResidui !== null
+      ? Math.min(PASS_SESSIONE_CREDITS, contact.creditiPassSessioneResidui + 1)
+      : contact.creditiPassSessioneResidui;
+
+  const nextPassStatus: PassSessioneStatus =
+    targetOrder.usedPassSessioneCredit &&
+    contact.statoPassSessione === 'Esaurito' &&
+    (restoredCredits ?? 0) > 0
+      ? 'Attivo'
+      : contact.statoPassSessione;
+
   const updatedContact: CrmContact = {
     ...contact,
     numeroAcquisti: decAcquisti,
     acquistiClassic30Giorni: decClassic30,
     lifecycleStage: nextStage,
     codiceMetaPrezzoUsato: targetOrder.usedPromo && decAcquisti === 0 ? false : contact.codiceMetaPrezzoUsato,
-    pastiResidui:
-      targetOrder.usedBreakPassCredit && contact.pastiResidui !== null
-        ? Math.min(10, contact.pastiResidui + 1)
-        : contact.pastiResidui,
+    creditiPassSessioneResidui: restoredCredits,
+    statoPassSessione: nextPassStatus,
   };
 
   const ev = addEvent(crm, {
@@ -1099,32 +1558,47 @@ export function simulateOrderRefund(crm: CrmModuleState, orderId: string): CrmMo
   };
 }
 
-export function simulateContactBreakPassActivation(
+export function simulateContactPassSessionePurchase(
   crm: CrmModuleState,
   contactId: string
 ): CrmModuleState {
   const target = crm.contacts.find((c) => c.id === contactId);
   if (!target) return crm;
+  if (target.statoPassSessione === 'Attivo' && (target.creditiPassSessioneResidui ?? 0) > 0) {
+    return crm;
+  }
 
-  // Compute +30 days renewal ISO from demoDate
-  const baseDate = new Date(`${crm.demoDate}T12:00:00.000Z`);
-  baseDate.setUTCDate(baseDate.getUTCDate() + 30);
-  const renewalIso = baseDate.toISOString().slice(0, 10);
+  const expiryIso = addDaysIso(crm.demoDate, PASS_SESSIONE_VALIDITY_DAYS);
+  const firstPurchaseIso = target.dataAcquistoPassSessione ?? crm.demoDate;
+  const nextCount = (target.numeroPassSessioneAcquistati ?? 0) + 1;
+  const daysSinceFirst = diffDaysIso(firstPurchaseIso, crm.demoDate);
+  const isRepurchaseWithin60d =
+    target.riacquistoPassEntro60Giorni ||
+    (nextCount >= 2 && daysSinceFirst !== null && daysSinceFirst <= 60);
 
   const updated: CrmContact = {
     ...target,
     appAttivata: true,
-    statoBreakPass: 'Attivo',
-    pastiResidui: 10,
-    dataRinnovoBreakPass: renewalIso,
+    statoPassSessione: 'Attivo',
+    creditiPassSessioneResidui: PASS_SESSIONE_CREDITS,
+    dataAcquistoPassSessione: firstPurchaseIso,
+    dataUltimoAcquistoPassSessione: crm.demoDate,
+    dataScadenzaPassSessione: expiryIso,
+    numeroPassSessioneAcquistati: nextCount,
+    riacquistoPassEntro60Giorni: isRepurchaseWithin60d,
   };
 
   const ev = addEvent(crm, {
-    eventType: 'break_pass_activated',
+    eventType: 'pass_sessione_purchased',
     contactId: target.id,
     contactLabel: `${target.firstName} ${target.lastName} (${target.contactCode})`,
-    detail: `Break Pass 59,90 €/mese attivato (10 pasti Classic; rinnovo ${formatItalianDate(renewalIso)}; Trend sempre 8,90 €)`,
-    triggerProposed: 'Trigger 7 — Ciclo abbonamento + Early access Trend 48h',
+    detail: `Pass Sessione #${nextCount} acquistato a 29,90 € (5 crediti Classic, 5,98 €/pasto, scadenza ${formatItalianDate(
+      expiryIso
+    )}, nessun rinnovo automatico; prenotazione prioritaria 30 min; Trend a 8,90 €)`,
+    triggerProposed:
+      nextCount >= 2
+        ? 'Trigger 7 — Riacquisto Pass Sessione registrato + conferma benefici'
+        : 'Trigger 7 — Conferma acquisto Pass Sessione + benefici 30 min & Trend 48h',
     automationStatus: 'simulato',
   });
 
@@ -1136,24 +1610,25 @@ export function simulateContactBreakPassActivation(
   };
 }
 
-export function simulateContactBreakPassCancel(
+export function simulateContactPassSessioneExpired(
   crm: CrmModuleState,
   contactId: string
 ): CrmModuleState {
   const target = crm.contacts.find((c) => c.id === contactId);
-  if (!target || target.statoBreakPass !== 'Attivo') return crm;
+  if (!target || target.statoPassSessione !== 'Attivo') return crm;
 
+  const remaining = target.creditiPassSessioneResidui ?? 0;
   const updated: CrmContact = {
     ...target,
-    statoBreakPass: 'Disdetto',
+    statoPassSessione: 'Scaduto',
   };
 
   const ev = addEvent(crm, {
-    eventType: 'break_pass_cancelled',
+    eventType: 'pass_sessione_expired',
     contactId: target.id,
     contactLabel: `${target.firstName} ${target.lastName} (${target.contactCode})`,
-    detail: `Break Pass impostato su Disdetto per ${target.contactCode}`,
-    triggerProposed: 'Trigger win-back abbonamento (nessun invio reale)',
+    detail: `Pass Sessione scaduto dopo 30 giorni (${remaining} crediti non utilizzati) per ${target.contactCode}`,
+    triggerProposed: 'Trigger 7 — Post-scadenza Pass Sessione: proposta nuovo carnet 29,90 € (nessun rinnovo automatico)',
     automationStatus: 'simulato',
   });
 
@@ -1194,7 +1669,6 @@ export function moveB2BDeal(
     timestamp: new Date().toISOString(),
   };
 
-  // NOTE: Intentionally does NOT touch crm.contacts (B2C contacts remain isolated)
   return {
     ...crm,
     deals: crm.deals.map((d) => (d.id === dealId ? updatedDeal : d)),
@@ -1291,7 +1765,8 @@ export function buildContactsCsv(contacts: CrmContact[]): string {
     'Nome',
     'Cognome',
     'Ateneo',
-    'Corso',
+    'Fascia Eta',
+    'Tipo di frequentazione',
     'Canale',
     'Lifecycle',
     'Segmento',
@@ -1302,8 +1777,12 @@ export function buildContactsCsv(contacts: CrmContact[]): string {
     'Prenotazione Attiva',
     'Acquisti Totali',
     'Classic 30gg',
-    'Break Pass',
-    'Pasti Residui',
+    'Pass Sessione',
+    'Crediti Pass Residui',
+    'Acquisto Pass Sessione',
+    'Scadenza Pass Sessione',
+    'Pass Acquistati',
+    'Riacquisto Pass 60gg',
     'Primo Acquisto',
     'Secondo Acquisto',
     'Ultimo Acquisto',
@@ -1313,16 +1792,20 @@ export function buildContactsCsv(contacts: CrmContact[]): string {
 
   const rows = contacts.map((c) => {
     const cls = classifyContact(c);
+    const segLabel = cls.isActivePassHolder
+      ? 'Titolare Pass attivo'
+      : cls.segment;
     return [
       c.email,
       c.contactCode,
       c.firstName,
       c.lastName,
       c.ateneo,
-      c.tipoDiCorso,
+      c.fasciaEta,
+      c.tipoDiFrequentazione,
       c.canaleDiProvenienza,
       c.lifecycleStage,
-      cls.segment,
+      segLabel,
       c.iscrittoPrimaFila,
       c.appAttivata,
       c.codiceMetaPrezzoAttivato,
@@ -1330,8 +1813,12 @@ export function buildContactsCsv(contacts: CrmContact[]): string {
       c.prenotazioneAttiva,
       c.numeroAcquisti,
       c.acquistiClassic30Giorni,
-      c.statoBreakPass,
-      c.pastiResidui ?? '',
+      c.statoPassSessione,
+      c.creditiPassSessioneResidui ?? '',
+      formatItalianDate(c.dataAcquistoPassSessione),
+      formatItalianDate(c.dataScadenzaPassSessione),
+      c.numeroPassSessioneAcquistati,
+      c.riacquistoPassEntro60Giorni,
       formatItalianDate(c.dataPrimoAcquisto),
       formatItalianDate(c.dataSecondoAcquisto),
       formatItalianDate(c.dataUltimoAcquisto),

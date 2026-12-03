@@ -14,10 +14,15 @@ import {
 } from 'lucide-react';
 import { ALL_DISHES } from '../../data/menuData.ts';
 import {
+  AGE_BRACKETS,
+  ATTENDANCE_TYPES,
+  AgeBracket,
+  AttendanceType,
   CrmModuleState,
   classifyContact,
   computeSimulatedDishPrice,
   formatItalianDate,
+  getContactReservationMinutes,
   isWithinLaunchPromoWindow,
   readUtmFromSearch,
 } from '../../lib/crmModel.ts';
@@ -32,7 +37,8 @@ interface CrmEventsTabProps {
     lastName: string;
     email: string;
     ateneo: string;
-    tipoDiCorso: string;
+    fasciaEta: AgeBracket;
+    tipoDiFrequentazione: AttendanceType;
     canaleDiProvenienza: string;
     utmSource: string;
     utmMedium: string;
@@ -47,16 +53,27 @@ interface CrmEventsTabProps {
   onSimulateExpireReservation: (contactId: string) => void;
   onSimulateOrderPaid: (contactId: string, dish: { id: string; name: string; isTrend: boolean }) => void;
   onSimulateRefundOrder: (orderId: string) => void;
-  onSimulateActivatePass: (contactId: string) => void;
-  onSimulateCancelPass: (contactId: string) => void;
+  onSimulatePurchasePass: (contactId: string) => void;
+  onSimulateExpirePass: (contactId: string) => void;
 }
 
-const DEFAULT_EXAMPLE_FORM = {
+const DEFAULT_EXAMPLE_FORM: {
+  firstName: string;
+  lastName: string;
+  email: string;
+  ateneo: string;
+  fasciaEta: AgeBracket;
+  tipoDiFrequentazione: AttendanceType;
+  canaleDiProvenienza: string;
+  consentPromo: boolean;
+  consentService: boolean;
+} = {
   firstName: 'Elena',
   lastName: 'Neri',
   email: 'elena.neri@example.invalid',
   ateneo: 'Politecnico - Leonardo',
-  tipoDiCorso: 'Magistrale',
+  fasciaEta: '25-34',
+  tipoDiFrequentazione: 'Bootcamp',
   canaleDiProvenienza: 'TikTok Ads',
   consentPromo: true,
   consentService: true,
@@ -75,8 +92,8 @@ export function CrmEventsTab({
   onSimulateExpireReservation,
   onSimulateOrderPaid,
   onSimulateRefundOrder,
-  onSimulateActivatePass,
-  onSimulateCancelPass,
+  onSimulatePurchasePass,
+  onSimulateExpirePass,
 }: CrmEventsTabProps) {
   const initialUtm = useMemo(
     () => readUtmFromSearch(typeof window !== 'undefined' ? window.location.search : ''),
@@ -104,6 +121,7 @@ export function CrmEventsTab({
   const livePricing = activeContact
     ? computeSimulatedDishPrice(activeContact, Boolean(selectedDish.isTrend), crm.demoDate)
     : null;
+  const activeReservationMins = activeContact ? getContactReservationMinutes(activeContact) : 15;
 
   const isValidDemoEmail = (raw: string) => {
     const email = raw.trim().toLowerCase();
@@ -164,7 +182,8 @@ export function CrmEventsTab({
       lastName: '',
       email: 'nuovo.contatto@example.invalid',
       ateneo: 'Politecnico - Leonardo',
-      tipoDiCorso: 'Triennale',
+      fasciaEta: '18-24',
+      tipoDiFrequentazione: 'Laurea',
       canaleDiProvenienza: 'QR locandina',
       consentPromo: false,
       consentService: true,
@@ -296,7 +315,7 @@ export function CrmEventsTab({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="simAteneo" className="block text-xs font-bold text-[#221139] mb-1">
                 Ateneo
@@ -316,19 +335,39 @@ export function CrmEventsTab({
               </select>
             </div>
             <div>
-              <label htmlFor="simCourse" className="block text-xs font-bold text-[#221139] mb-1">
-                Tipo di corso
+              <label htmlFor="simAge" className="block text-xs font-bold text-[#221139] mb-1">
+                Fascia d&apos;età
               </label>
               <select
-                id="simCourse"
-                value={form.tipoDiCorso}
-                onChange={(e) => setForm((f) => ({ ...f, tipoDiCorso: e.target.value }))}
+                id="simAge"
+                value={form.fasciaEta}
+                onChange={(e) => setForm((f) => ({ ...f, fasciaEta: e.target.value as AgeBracket }))}
                 className="w-full px-3 py-2 rounded-xl bg-white border border-[#E4D8C1] text-xs font-bold text-[#221139]"
               >
-                <option value="Triennale">Triennale</option>
-                <option value="Magistrale">Magistrale</option>
-                <option value="Dottorato">Dottorato</option>
-                <option value="Personale o altro">Personale o altro</option>
+                {AGE_BRACKETS.map((age) => (
+                  <option key={age} value={age}>
+                    {age}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="simAttendance" className="block text-xs font-bold text-[#221139] mb-1">
+                Tipo di frequentazione
+              </label>
+              <select
+                id="simAttendance"
+                value={form.tipoDiFrequentazione}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, tipoDiFrequentazione: e.target.value as AttendanceType }))
+                }
+                className="w-full px-3 py-2 rounded-xl bg-white border border-[#E4D8C1] text-xs font-bold text-[#221139]"
+              >
+                {ATTENDANCE_TYPES.map((att) => (
+                  <option key={att} value={att}>
+                    {att}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -401,7 +440,7 @@ export function CrmEventsTab({
                 className="mt-0.5 accent-[#8C52FF]"
               />
               <span className="text-[#221139]">
-                <strong>Consenso servizio (mockup):</strong> gestione prenotazioni 15 min e ritiro
+                <strong>Consenso servizio (mockup):</strong> gestione prenotazioni (15m / 30m Pass Sessione) e ritiro
               </span>
             </label>
             <label className="flex items-start gap-2 cursor-pointer">
@@ -441,8 +480,8 @@ export function CrmEventsTab({
                 <span>Simulatore Eventi &amp; Conversione Contatto</span>
               </h3>
               <p className="text-xs text-[#5F4E70]">
-                Simula attivazione app, promo -50%, prenotazione 15m (conferma immediata), pagamento,
-                riacquisto e Break Pass.
+                Simula attivazione app, promo -50%, prenotazione (15m standard / 30m Pass Sessione), pagamento,
+                riacquisto e carnet Pass Sessione.
               </p>
             </div>
           </div>
@@ -483,9 +522,9 @@ export function CrmEventsTab({
                   {activeContact.codiceMetaPrezzoUsato ? 'Riscattato' : 'Non riscattato'}
                 </span>
                 <span className="bg-[#C1FF72] text-[#221139] px-2.5 py-1 rounded-lg">
-                  Break Pass: {activeContact.statoBreakPass}
-                  {activeContact.statoBreakPass === 'Attivo' && activeContact.pastiResidui !== null
-                    ? ` (${activeContact.pastiResidui}/10)`
+                  Pass Sessione: {activeContact.statoPassSessione}
+                  {activeContact.statoPassSessione === 'Attivo' && activeContact.creditiPassSessioneResidui !== null
+                    ? ` (${activeContact.creditiPassSessioneResidui}/5)`
                     : ''}
                 </span>
               </div>
@@ -560,7 +599,7 @@ export function CrmEventsTab({
                       Prezzo calcolato al <strong>{formatItalianDate(crm.demoDate)}</strong>:{' '}
                       <strong>
                         {livePricing.usedCredit
-                          ? '1 credito Break Pass'
+                          ? '1 credito Pass Sessione'
                           : `${livePricing.price.toFixed(2).replace('.', ',')} €`}
                       </strong>{' '}
                       ({livePricing.promoNote})
@@ -587,13 +626,14 @@ export function CrmEventsTab({
                         isTrend: Boolean(selectedDish.isTrend),
                       });
                       setActionFeedback(
-                        err ?? `Prenotazione 15 min creata per ${selectedDish.name} (conferma immediata disponibile).`,
+                        err ??
+                          `Prenotazione ${activeReservationMins} min creata per ${selectedDish.name} (ritiro al distributore + riscaldamento nei 5 microonde).`,
                       );
                     }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#221139] text-[#FFF3D6] font-extrabold text-xs disabled:opacity-50 cursor-pointer"
                   >
                     <Tag className="w-3.5 h-3.5 text-[#C1FF72]" />
-                    <span>4. Prenota 15 min (meal_reserved)</span>
+                    <span>4. Prenota {activeReservationMins} min (meal_reserved)</span>
                   </button>
 
                   {activeContact.prenotazioneAttiva && (
@@ -601,12 +641,12 @@ export function CrmEventsTab({
                       type="button"
                       onClick={() => {
                         onSimulateExpireReservation(activeContact.id);
-                        setActionFeedback('Prenotazione 15 min scaduta (reservation_expired).');
+                        setActionFeedback(`Prenotazione ${activeReservationMins} min scaduta (reservation_expired).`);
                       }}
                       className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-red-300 bg-red-50 text-red-900 font-bold text-xs cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Simula scadenza 15m</span>
+                      <span>Simula scadenza {activeReservationMins}m</span>
                     </button>
                   )}
 
@@ -630,34 +670,40 @@ export function CrmEventsTab({
                   </button>
                 </div>
 
-                {/* Break Pass simulation controls */}
+                {/* Pass Sessione simulation controls */}
                 <div className="pt-2 border-t border-[#E4D8C1] flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-[#5F4E70]">
-                    Abbonamento: Break Pass 59,90 €/mese (10 Classic, Trend a 8,90 €)
+                    Carnet prepagato: Pass Sessione 29,90 € (5 Classic = 5,98 €/pasto · 30 gg · no rinnovo automatico · Trend 8,90 €)
                   </span>
                   <div className="flex gap-2">
-                    {activeContact.statoBreakPass !== 'Attivo' ? (
+                    {activeContact.statoPassSessione !== 'Attivo' ? (
                       <button
                         type="button"
                         onClick={() => {
-                          onSimulateActivatePass(activeContact.id);
-                          setActionFeedback('Break Pass attivato (10 crediti, Trend sbloccato a 8,90 €).');
+                          onSimulatePurchasePass(activeContact.id);
+                          setActionFeedback(
+                            'Pass Sessione acquistato: 5 crediti Classic, 30 giorni, nessun rinnovo automatico e 30 min prioritari.',
+                          );
                         }}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C1FF72] text-[#221139] text-xs font-extrabold cursor-pointer"
                       >
                         <Ticket className="w-3.5 h-3.5" />
-                        <span>Attiva Break Pass</span>
+                        <span>
+                          {activeContact.statoPassSessione === 'Esaurito' || activeContact.statoPassSessione === 'Scaduto'
+                            ? 'Riacquista Pass Sessione (29,90 €)'
+                            : 'Acquista Pass Sessione (29,90 €)'}
+                        </span>
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => {
-                          onSimulateCancelPass(activeContact.id);
-                          setActionFeedback('Break Pass impostato su Disdetto.');
+                          onSimulateExpirePass(activeContact.id);
+                          setActionFeedback('Pass Sessione impostato su Scaduto (fine finestra 30 giorni).');
                         }}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E4D8C1] bg-white text-[#221139] text-xs font-bold cursor-pointer"
                       >
-                        <span>Simula disdetta Pass</span>
+                        <span>Simula scadenza 30 gg</span>
                       </button>
                     )}
                   </div>
@@ -712,8 +758,8 @@ export function CrmEventsTab({
                   <div className="text-[#5F4E70]">
                     Data demo: <strong>{formatItalianDate(ord.demoDate)}</strong> · Importo:{' '}
                     <strong>
-                      {ord.usedBreakPassCredit
-                        ? '1 credito Break Pass'
+                      {ord.usedPassSessioneCredit
+                        ? '1 credito Pass Sessione'
                         : `${ord.pricePaid.toFixed(2).replace('.', ',')} €`}
                     </strong>
                     {ord.usedPromo && ' · Promo Prima Fila -50%'}
