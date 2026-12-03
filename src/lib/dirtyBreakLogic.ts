@@ -812,6 +812,33 @@ export function saveStateToStorage(state: DemoState): void {
   }
 }
 
+export function normalizeStockByCampus(
+  parsedStock: Partial<Record<CampusId, Record<string, number>>> | undefined,
+  baseStock: Record<CampusId, Record<string, number>> = cloneInitialStock()
+): Record<CampusId, Record<string, number>> {
+  const campuses: CampusId[] = ['Politecnico – Leonardo', 'Milano-Bicocca'];
+  const result = {} as Record<CampusId, Record<string, number>>;
+  for (const campus of campuses) {
+    const existing = parsedStock?.[campus] ?? {};
+    const mergedCampus: Record<string, number> = { ...baseStock[campus] };
+    for (const [dishKey, qty] of Object.entries(existing)) {
+      if (dishKey === 'bowl') continue;
+      if (typeof qty === 'number' && Number.isFinite(qty)) {
+        mergedCampus[dishKey] = qty;
+      }
+    }
+    if (
+      mergedCampus['dubai-pancakes'] === baseStock[campus]['dubai-pancakes'] &&
+      existing['dubai-pancakes'] === undefined &&
+      typeof existing['bowl'] === 'number'
+    ) {
+      mergedCampus['dubai-pancakes'] = existing['bowl'];
+    }
+    result[campus] = mergedCampus;
+  }
+  return result;
+}
+
 export function loadStateFromStorage(): DemoState {
   if (typeof window === 'undefined' || !window.localStorage) {
     return createInitialState();
@@ -828,7 +855,7 @@ export function loadStateFromStorage(): DemoState {
       ...base,
       ...parsed,
       schemaVersion: DEMO_SCHEMA_VERSION,
-      stockByCampus: parsed.stockByCampus ?? base.stockByCampus,
+      stockByCampus: normalizeStockByCampus(parsed.stockByCampus, base.stockByCampus),
       orderHistory: Array.isArray(parsed.orderHistory) ? parsed.orderHistory : [],
       events: Array.isArray(parsed.events) ? parsed.events : [],
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : base.notifications,

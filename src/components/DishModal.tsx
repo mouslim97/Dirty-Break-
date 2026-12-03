@@ -69,16 +69,16 @@ export function DishModal({
           </button>
         </div>
 
-        <div className="rounded-xl overflow-hidden border border-[#E4D8C1] mb-3">
+        <div className="rounded-xl overflow-hidden border border-[#E4D8C1] mb-3 bg-[#FFF3D6]">
           <img
             src={dish.img}
             alt={`Illustrazione del piatto ${dish.name}`}
-            className="w-full aspect-[2.25/1] object-cover"
+            className="w-full aspect-[16/10] object-cover object-center"
           />
         </div>
 
         {/* Dietary labels & Simulated Stock */}
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
           <div className="flex flex-wrap gap-1.5">
             {dish.tags.map((t) => (
               <span
@@ -106,6 +106,9 @@ export function DishModal({
           >
             {stock > 0 ? `Disponibilità simulata: ${stock}` : 'Esaurito nella demo'}
           </span>
+        </div>
+        <div className="text-[11px] font-semibold text-[#5F4E70] mb-2.5">
+          Stato verifica: caratteristiche previste, non ancora verificate con il produttore.
         </div>
 
         <p className="text-sm text-[#221139] mb-3 leading-snug">{dish.desc}</p>

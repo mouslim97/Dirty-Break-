@@ -67,8 +67,11 @@ if (!self.define) {
     });
   };
 }
-define(['./workbox-fbf42581'], (function (workbox) { 'use strict';
+define(['./workbox-f0e6b80f'], (function (workbox) { 'use strict';
 
+  workbox.setCacheNameDetails({
+    prefix: "dirty-break-pwa-v3"
+  });
   self.skipWaiting();
   workbox.clientsClaim();
   /**
@@ -78,7 +81,7 @@ define(['./workbox-fbf42581'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "index.html",
-    "revision": "0.pc9qp8qlod"
+    "revision": "0.0gom702o8fg"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {

@@ -15,6 +15,7 @@ import {
   getDishPricing,
   getDishStock,
   joinPrimaFila,
+  normalizeStockByCampus,
   reserveDish,
   restockCampus,
   RESERVATION_DURATION_MS,
@@ -23,15 +24,27 @@ import { CLASSIC_DISHES, TREND_DISH } from '../data/menuData.ts';
 
 test('dietary filtering matches Halal, Senza glutine, and Vegetariano accurately', () => {
   assert.equal(filterDishes(CLASSIC_DISHES, 'all').length, 5);
-  assert.equal(filterDishes(CLASSIC_DISHES, 'halal').length, 4);
+  assert.deepEqual(
+    filterDishes(CLASSIC_DISHES, 'halal').map((d) => d.id),
+    ['lasagna', 'burger', 'burrito']
+  );
   assert.deepEqual(
     filterDishes(CLASSIC_DISHES, 'gf').map((d) => d.id),
-    ['bowl']
+    ['dubai-pancakes']
   );
   assert.deepEqual(
     filterDishes(CLASSIC_DISHES, 'veg').map((d) => d.id),
-    ['mac']
+    ['mac', 'dubai-pancakes']
   );
+});
+
+test('normalizeStockByCampus migrates legacy bowl stock to dubai-pancakes for installed PWA users', () => {
+  const migrated = normalizeStockByCampus({
+    'Politecnico – Leonardo': { lasagna: 5, burger: 4, burrito: 6, mac: 3, bowl: 2, 'trend-drop': 2 },
+  });
+  assert.equal(migrated['Politecnico – Leonardo']['dubai-pancakes'], 2);
+  assert.equal(migrated['Politecnico – Leonardo'].bowl, undefined);
+  assert.equal(migrated['Milano-Bicocca']['dubai-pancakes'], 5);
 });
 
 test('Prima Fila signup unlocks 3.45 EUR on first Classic meal, then reverts to 6.90 EUR', () => {
@@ -118,7 +131,7 @@ test('Break Pass provides 10 credits, unlocks 48h Trend early access, and guards
   assert.equal(state.credits, 10);
 
   // Classic uses 1 credit
-  const classicRes = reserveDish(state, 'bowl', 2_000).state;
+  const classicRes = reserveDish(state, 'dubai-pancakes', 2_000).state;
   assert.equal(classicRes.order?.usedCredit, true);
   assert.equal(classicRes.order?.price, 0);
 

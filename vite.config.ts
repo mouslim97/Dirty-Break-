@@ -50,8 +50,15 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cacheId: 'dirty-break-pwa-v3',
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
-          globIgnores: ['assets/aistudio/a_*', 'assets/aistudio/*.txt', 'assets/aistudio/*.csv', 'og-preview.jpg'],
+          globIgnores: [
+            'assets/aistudio/a_*',
+            'assets/aistudio/*.txt',
+            'assets/aistudio/*.csv',
+            'assets/dishes/img_6.jpg',
+            'og-preview.jpg',
+          ],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           navigateFallback: 'index.html',
           cleanupOutdatedCaches: true,

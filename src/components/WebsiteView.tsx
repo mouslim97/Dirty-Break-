@@ -141,25 +141,30 @@ export function WebsiteView({
         </div>
 
         {/* Dietary Filters */}
-        <div className="flex flex-wrap gap-2 mb-6" role="group" aria-label="Filtra il menu del sito">
-          {FILTER_OPTIONS.map((opt) => {
-            const active = siteFilter === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSiteFilter(opt.id)}
-                className={`px-4 py-2 rounded-xl text-sm font-bold border transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#C1FF72] border-[#6F9C38] text-[#221139]'
-                    : 'bg-[#FFFAF0] border-[#E4D8C1] text-[#221139] hover:border-[#8C52FF]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
+        <div className="mb-6 space-y-2">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filtra il menu del sito">
+            {FILTER_OPTIONS.map((opt) => {
+              const active = siteFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSiteFilter(opt.id)}
+                  className={`px-4 py-2 rounded-xl text-sm font-bold border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#C1FF72] border-[#6F9C38] text-[#221139]'
+                      : 'bg-[#FFFAF0] border-[#E4D8C1] text-[#221139] hover:border-[#8C52FF]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-[#5F4E70]">
+            Filtri riferiti a <strong>caratteristiche previste</strong> (0 piatti ancora certificati/verificati con il produttore).
+          </p>
         </div>
 
         {/* Classic Grid */}
@@ -291,13 +296,13 @@ export function WebsiteView({
             <article className="bg-[#FF751F] rounded-2xl p-5 space-y-2">
               <h3 className="text-xl font-black">Senza glutine</h3>
               <p className="text-sm leading-relaxed">
-                Una ricetta dedicata (Loaded Power Bowl), con controllo delle contaminazioni e idoneità da verificare.
+                Una proposta dedicata (Dubai Chocolate Pancakes), con controllo delle contaminazioni e idoneità ancora da verificare.
               </p>
             </article>
             <article className="bg-[#E2D0FF] rounded-2xl p-5 space-y-2">
               <h3 className="text-xl font-black">Vegetariano</h3>
               <p className="text-sm leading-relaxed">
-                Una proposta senza carne (Cheesy Mac), con formaggi a caglio non animale e ingredienti da verificare.
+                Due proposte senza carne previste (Cheesy Mac e Dubai Chocolate Pancakes), con ingredienti da verificare.
               </p>
             </article>
           </div>

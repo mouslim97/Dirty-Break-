@@ -192,25 +192,30 @@ export function AppView({
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtra il menu dell’app">
-              {FILTER_OPTIONS.map((opt) => {
-                const active = appFilter === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setAppFilter(opt.id)}
-                    className={`px-3.5 py-2 rounded-xl text-sm font-bold border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#C1FF72] border-[#6F9C38] text-[#221139]'
-                        : 'bg-[#FFFAF0] border-[#E4D8C1] text-[#221139] hover:border-[#8C52FF]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Filtra il menu dell’app">
+                {FILTER_OPTIONS.map((opt) => {
+                  const active = appFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setAppFilter(opt.id)}
+                      className={`px-3.5 py-2 rounded-xl text-sm font-bold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#C1FF72] border-[#6F9C38] text-[#221139]'
+                          : 'bg-[#FFFAF0] border-[#E4D8C1] text-[#221139] hover:border-[#8C52FF]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[#5F4E70]">
+                Filtri basati su <strong>requisiti previsti</strong> (nessuna caratteristica ancora verificata con il produttore).
+              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

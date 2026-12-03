@@ -125,16 +125,18 @@ export const CLASSIC_DISHES: Dish[] = [
     img: '/assets/dishes/img_5.jpg',
   },
   {
-    id: 'bowl',
-    name: 'Loaded Power Bowl',
-    desc: 'Riso, pollo speziato, verdure croccanti, ceci e salsa dedicata.',
-    tags: ['halal', 'gf'],
-    ingredients: 'Riso basmati, pollo speziato halal previsto, cavolo rosso, ceci arrosto, pomodorini, salsa dedicata senza glutine prevista.',
-    allergens: 'Da accertare in base alla salsa e alla filiera. Idoneità per celiachia non ancora verificata.',
-    kcalIndicative: 540,
-    prepSeconds: 150,
+    id: 'dubai-pancakes',
+    name: 'Dubai Chocolate Pancakes',
+    desc: 'Pancake soffici con crema al pistacchio, cioccolato fuso, granella di pistacchi e topping croccante.',
+    tags: ['veg', 'gf'],
+    ingredients:
+      'Pancake soffici, crema al pistacchio, cioccolato fuso, granella di pistacchi e topping croccante (ricetta vegetariana e senza glutine prevista, da verificare con il produttore).',
+    allergens:
+      'Latte, uova, pistacchi ed eventuale soia, da verificare. Idoneità senza glutine e vegetariana non ancora certificata.',
+    kcalIndicative: 580,
+    prepSeconds: 135,
     price: 6.9,
-    img: '/assets/dishes/img_6.jpg',
+    img: '/assets/aistudio/Decadent_Dubai_Chocolate_Pancakes_2d18df0e.png',
   },
 ];
 
@@ -162,7 +164,7 @@ export const INITIAL_STOCK_BY_CAMPUS: Record<CampusId, Record<string, number>> =
     burger: 4,
     burrito: 6,
     mac: 3,
-    bowl: 4,
+    'dubai-pancakes': 4,
     'trend-drop': 2,
   },
   'Milano-Bicocca': {
@@ -170,7 +172,7 @@ export const INITIAL_STOCK_BY_CAMPUS: Record<CampusId, Record<string, number>> =
     burger: 5,
     burrito: 3,
     mac: 4,
-    bowl: 5,
+    'dubai-pancakes': 5,
     'trend-drop': 2,
   },
 };
